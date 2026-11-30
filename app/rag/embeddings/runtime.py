@@ -29,7 +29,9 @@ def embed_query_for_hybrid(query_de: str) -> list[float]:
     Tests should patch this function to avoid downloading weights.
     """
     global _query_embedder
-    from haystack.components.embedders import SentenceTransformersTextEmbedder
+    from haystack_integrations.components.embedders.sentence_transformers import (
+        SentenceTransformersTextEmbedder,
+    )
 
     if _query_embedder is None:
         mid = rag_embedding_model_id()
@@ -45,7 +47,6 @@ def ensure_document_store_embeddings(document_store: InMemoryDocumentStore) -> N
 
     Re-writes those rows in the in-memory store so ``InMemoryEmbeddingRetriever`` can run.
     """
-    from haystack.components.embedders import SentenceTransformersDocumentEmbedder
     from haystack.document_stores.in_memory import InMemoryDocumentStore
 
     if not isinstance(document_store, InMemoryDocumentStore):
@@ -55,6 +56,10 @@ def ensure_document_store_embeddings(document_store: InMemoryDocumentStore) -> N
     need = [d for d in all_docs if d.embedding is None]
     if not need:
         return
+    from haystack_integrations.components.embedders.sentence_transformers import (
+        SentenceTransformersDocumentEmbedder,
+    )
+
     mid = rag_embedding_model_id()
     logger.info("rag_document_embedder_run count=%s model_id=%s", len(need), mid)
     emb = SentenceTransformersDocumentEmbedder(model=mid)
