@@ -329,7 +329,7 @@ function GovernanceControlsWorkspaceClientWorkspace({ tenantId }: Props) {
         </button>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_minmax(280px,340px)]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(280px,340px)]">
         <article className={CH_CARD}>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
