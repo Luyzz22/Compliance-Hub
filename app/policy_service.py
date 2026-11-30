@@ -132,6 +132,8 @@ def _matches_condition(ai_system: AISystem, condition: PolicyRuleCondition) -> b
     value = _read_field_value(ai_system, condition.field_path)
     if condition.operator == "equals":
         return value == condition.expected
+    if condition.operator == "not_equals":
+        return value != condition.expected
     if condition.operator == "is_blank":
         if not condition.expected:
             return False

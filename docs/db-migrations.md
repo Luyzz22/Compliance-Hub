@@ -148,3 +148,31 @@ Optionales Kurzfeld (z. B. `drift_high`, `sap_ai_core_alert`) **zusätzlich** 
 | Gut für kleine Teams / Pilot | Sinnvoll bei vielen Umgebungen und parallelen Features |
 
 **Austauschbarkeit:** Migrationen sind kleine Module mit `apply(engine)`; ein späterer Alembic-Adapter könnte dieselben Schritte aus `upgrade()` aufrufen, ohne die **Inspect-vor-DDL**-Disziplin aufzugeben.
+
+## AI-System-Governance-Felder (2026-11-30)
+
+`20261130_add_ai_system_governance_fields` ergänzt `human_oversight_enabled`
+(BOOLEAN), `environment` (VARCHAR(64)) und `business_purpose` (TEXT) additiv.
+Alle drei Felder bleiben nullable. Bestandszeilen und bereits vorhandene Spalten
+werden erhalten; fehlende Fakten werden weder aus anderen Textfeldern abgeleitet
+noch als bestätigt vorbelegt. Vollständige und teilweise Upgrades sind idempotent.
+
+API-Create, Read und PATCH unterstützen die Felder. Ein ausgelassenes PATCH-Feld
+bleibt unverändert, explizites `null` entfernt den Wert. `environment` wird getrimmt
+und kleingeschrieben (maximal 64 Zeichen). Die Regel für Produktionsverantwortung
+prüft den normalisierten Wert `production` auf einen nichtleeren `owner_email`.
+Sie ist keine Prüfung der Zustellbarkeit der Adresse.
+
+Neue eingebaute Regeln melden High-Risk-Systeme ohne **explizit bestätigte**
+menschliche Aufsicht (`false` und `null`), Produktionssysteme ohne verantwortliche
+E-Mail-Adresse und fehlenden/blanken Geschäftszweck. Neue Fakten verändern keine
+Tenant-Zuordnung. Bestehende Systeme werden beim nächsten Update oder Abruf ihres
+`policy-report` neu bewertet; wiederholte Bewertungen erzeugen keine doppelten
+Violation-Einträge. Der aktuelle Policy-Report zeigt behobene Verstöße nicht mehr,
+während persistierte Violation-Einträge als bisherige Historie erhalten bleiben.
+
+Vor einem Rollout: Datenbank sichern, `python scripts/migrate_all.py -v` mit einer
+DDL-berechtigten Rolle ausführen, Schema-Abgleich prüfen, dann die neue Anwendung
+starten. Ein Rückwechsel des Anwendungscodes kann die zusätzlichen nullable
+Spalten beibehalten; Daten werden nicht per Down-Migration gelöscht. Das Schema
+wird unter SQLite und in einem isolierten PostgreSQL-17-Test-Schema geprüft.

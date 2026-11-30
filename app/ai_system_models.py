@@ -2,8 +2,13 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
+from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
+
+SystemEnvironment = Annotated[
+    str, StringConstraints(strip_whitespace=True, to_lower=True, max_length=64)
+]
 
 
 class AISystemRiskLevel(StrEnum):
@@ -55,6 +60,9 @@ class AISystemCreate(BaseModel):
     ai_act_category: AIActCategory
     gdpr_dpia_required: bool
     owner_email: str | None = None
+    human_oversight_enabled: bool | None = None
+    environment: SystemEnvironment | None = None
+    business_purpose: str | None = None
     criticality: AISystemCriticality = AISystemCriticality.medium
     data_sensitivity: DataSensitivity = DataSensitivity.internal
     has_incident_runbook: bool = False
@@ -78,6 +86,9 @@ class AISystemUpdate(BaseModel):
     ai_act_category: AIActCategory | None = None
     gdpr_dpia_required: bool | None = None
     owner_email: str | None = None
+    human_oversight_enabled: bool | None = None
+    environment: SystemEnvironment | None = None
+    business_purpose: str | None = None
     criticality: AISystemCriticality | None = None
     data_sensitivity: DataSensitivity | None = None
     has_incident_runbook: bool | None = None
@@ -103,6 +114,9 @@ class AISystem(BaseModel):
     ai_act_category: AIActCategory
     gdpr_dpia_required: bool
     owner_email: str | None = None
+    human_oversight_enabled: bool | None = None
+    environment: SystemEnvironment | None = None
+    business_purpose: str | None = None
     criticality: AISystemCriticality = AISystemCriticality.medium
     data_sensitivity: DataSensitivity = DataSensitivity.internal
     has_incident_runbook: bool = False
