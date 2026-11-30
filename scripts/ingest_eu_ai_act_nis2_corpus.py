@@ -22,7 +22,6 @@ from pathlib import Path
 # Repo root on PYTHONPATH when run as script from project root
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from haystack.components.embedders import SentenceTransformersDocumentEmbedder
 from haystack.document_stores.in_memory import InMemoryDocumentStore
 
 from app.rag.haystack_config import rag_embedding_model_id
@@ -30,6 +29,15 @@ from app.rag.ingestion import load_corpus_from_directory, load_default_corpus_do
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("ingest_eu_ai_act_nis2_corpus")
+
+
+def _create_document_embedder(model: str):
+    # Keep lexical ingestion usable without the optional RAG/model dependencies.
+    from haystack_integrations.components.embedders.sentence_transformers import (
+        SentenceTransformersDocumentEmbedder,
+    )
+
+    return SentenceTransformersDocumentEmbedder(model=model)
 
 
 def main() -> int:
@@ -58,7 +66,7 @@ def main() -> int:
     if args.with_embeddings:
         mid = rag_embedding_model_id()
         logger.info("embedding_documents model_id=%s count=%s", mid, len(docs))
-        embedder = SentenceTransformersDocumentEmbedder(model=mid)
+        embedder = _create_document_embedder(model=mid)
         embedded = list(embedder.run(documents=docs)["documents"])
         store.delete_all_documents()
         store.write_documents(embedded)
