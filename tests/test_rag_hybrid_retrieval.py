@@ -174,7 +174,7 @@ def test_ingest_corpus_embeds_with_mock_transformer(
 
     monkeypatch.setenv("COMPLIANCEHUB_RAG_EMBEDDING_MODEL", "mock-model")
     monkeypatch.setattr(
-        "scripts.ingest_eu_ai_act_nis2_corpus.SentenceTransformersDocumentEmbedder",
+        "scripts.ingest_eu_ai_act_nis2_corpus._create_document_embedder",
         lambda **_: _FakeEmb(),
     )
     monkeypatch.setattr(
@@ -190,3 +190,35 @@ def test_ingest_corpus_embeds_with_mock_transformer(
     monkeypatch.setattr("sys.argv", ["ingest_eu_ai_act_nis2_corpus.py", "--with-embeddings"])
     assert main() == 0
     assert calls == [1]
+
+
+def test_lexical_ingestion_does_not_initialize_an_embedding_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from scripts.ingest_eu_ai_act_nis2_corpus import main
+
+    monkeypatch.setattr("sys.argv", ["ingest_eu_ai_act_nis2_corpus.py"])
+    with patch(
+        "scripts.ingest_eu_ai_act_nis2_corpus._create_document_embedder",
+        side_effect=AssertionError("lexical ingestion must not initialize a model"),
+    ):
+        assert main() == 0
+
+
+def test_precomputed_embeddings_do_not_require_the_optional_integration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import sys
+
+    from app.rag.embeddings.runtime import ensure_document_store_embeddings
+
+    store = _store_semantic_rescue()
+    before = [document.to_dict() for document in store.filter_documents()]
+    # Also enforce this contract on developer machines with the RAG extra installed.
+    monkeypatch.setitem(
+        sys.modules,
+        "haystack_integrations.components.embedders.sentence_transformers",
+        None,
+    )
+    ensure_document_store_embeddings(store)
+    assert [document.to_dict() for document in store.filter_documents()] == before

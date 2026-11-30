@@ -46,7 +46,7 @@ Hybrid adds **no hidden nodes**: BM25 uses `InMemoryBM25Retriever`; dense uses `
 
 ## Embeddings lifecycle
 
-- **Runtime:** `ensure_document_store_embeddings` embeds any document missing `embedding` (lazy, once per process/store) using `SentenceTransformersDocumentEmbedder`.
+- **Runtime:** `ensure_document_store_embeddings` embeds any document missing `embedding` (lazy, once per process/store) using `SentenceTransformersDocumentEmbedder` from the Haystack 3 integration package `sentence-transformers-haystack`. Install `pip install -e '.[rag]'` to enable dense retrieval; lexical ingestion remains available without this optional dependency.
 - **Offline:** `scripts/ingest_eu_ai_act_nis2_corpus.py --with-embeddings` writes an embedded corpus for inspection (still in-memory in the script; production persistence is future work).
 
 ## Observability and evidence

@@ -30,7 +30,7 @@ dependencies = [
   "pyyaml>=6.0",
   "langgraph>=1.0.0",
   "temporalio>=1.8.0",
-  "haystack-ai>=2.8.0,<3",
+  "haystack-ai>=3.5.0,<4",
 ]
 
 [project.optional-dependencies]
@@ -41,7 +41,7 @@ dev = [
 ]
 rag = [
   "rank-bm25>=0.2.2",
-  "sentence-transformers>=3.0",
+  "sentence-transformers-haystack>=2.2.0,<3",
 ]
 agents = [
   "langgraph>=0.2",
