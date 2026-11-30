@@ -1,6 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+import { useCurrentTime } from "@/hooks/useCurrentTime";
+
+import { useCallback, useMemo, useState } from "react";
 
 import type { BoardReadinessPillarKey, BoardReadinessTraffic } from "@/lib/boardReadinessTypes";
 import { GTM_READINESS_CLASSES, GTM_READINESS_SHORT_DE } from "@/lib/gtmAccountReadiness";
@@ -307,11 +310,6 @@ function ReminderRowItem({
 }
 
 export function KanzleiPortfolioCockpitClient({ adminConfigured }: Props) {
-  const [payload, setPayload] = useState<KanzleiPortfolioPayload | null>(null);
-  const [aiGovernance, setAiGovernance] = useState<AdvisorAiGovernancePortfolioDto | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [aiGovernanceError, setAiGovernanceError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
 
   const [readinessFilter, setReadinessFilter] = useState<KanzleiPortfolioReadinessFilter>("all");
   const [pillarFilter, setPillarFilter] = useState<KanzleiPortfolioPillarFilter>("all");
@@ -344,161 +342,69 @@ export function KanzleiPortfolioCockpitClient({ adminConfigured }: Props) {
   const [boardPackDto, setBoardPackDto] = useState<BoardReadyEvidencePackDto | null>(null);
   const [boardPackKpiOff, setBoardPackKpiOff] = useState(false);
 
-  const [kpiSnapshot, setKpiSnapshot] = useState<AdvisorKpiPortfolioSnapshot | null>(null);
-  const [kpiLoading, setKpiLoading] = useState(false);
-  const [kpiErr, setKpiErr] = useState<string | null>(null);
   const [kpiWindowDays, setKpiWindowDays] = useState(90);
   const [kpiTrendPeriod, setKpiTrendPeriod] = useState<AdvisorKpiTrendPeriod>("4w");
-  const [kpiTrends, setKpiTrends] = useState<AdvisorKpiTrendsDto | null>(null);
-  const [kpiTrendsLoading, setKpiTrendsLoading] = useState(false);
-  const [kpiTrendsErr, setKpiTrendsErr] = useState<string | null>(null);
 
   const [reminderPatchBusyId, setReminderPatchBusyId] = useState<string | null>(null);
-  const [manualRemTenantId, setManualRemTenantId] = useState("");
-  const [manualRemDue, setManualRemDue] = useState("");
+  const [manualRemTenantChoice, setManualRemTenantId] = useState("");
+  const [manualRemDue, setManualRemDue] = useState(() => {
+    const d = new Date(); d.setDate(d.getDate() + 7); return d.toISOString().slice(0, 10);
+  });
   const [manualRemCat, setManualRemCat] = useState<"manual" | "follow_up_note">("follow_up_note");
   const [manualRemNote, setManualRemNote] = useState("");
   const [manualRemBusy, setManualRemBusy] = useState(false);
   const [crossRegFilter, setCrossRegFilter] = useState<CrossRegMatrixFilter>("all");
 
-  const [evidenceHooks, setEvidenceHooks] = useState<AdvisorEvidenceHooksPortfolioDto | null>(null);
-  const [evidenceHooksErr, setEvidenceHooksErr] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    setAiGovernanceError(null);
-    try {
-      const [rPf, rAg, rEh] = await Promise.all([
-        fetch("/api/internal/advisor/kanzlei-portfolio", { credentials: "include" }),
-        fetch("/api/internal/advisor/ai-governance-overview", { credentials: "include" }),
-        fetch("/api/internal/advisor/evidence-hooks?markdown=0", { credentials: "include" }),
-      ]);
-      if (rPf.status === 401) {
-        setPayload(null);
-        setAiGovernance(null);
-        setEvidenceHooks(null);
-        setEvidenceHooksErr(null);
-        setLoadError("unauthorized");
-        return;
-      }
-      if (!rPf.ok) {
-        setLoadError(`HTTP ${rPf.status}`);
-        setPayload(null);
-        setAiGovernance(null);
-        setEvidenceHooks(null);
-        setEvidenceHooksErr(null);
-        return;
-      }
-      const data = (await rPf.json()) as { ok?: boolean; kanzlei_portfolio?: KanzleiPortfolioPayload };
-      setPayload(data.kanzlei_portfolio ?? null);
-
-      if (rAg.ok) {
-        const agData = (await rAg.json()) as { ai_governance_overview?: AdvisorAiGovernancePortfolioDto };
-        setAiGovernance(agData.ai_governance_overview ?? null);
-      } else if (rAg.status === 401) {
-        setAiGovernance(null);
-        setAiGovernanceError("AI-Governance: nicht angemeldet.");
-      } else {
-        setAiGovernance(null);
-        setAiGovernanceError(`AI-Governance: HTTP ${rAg.status}`);
-      }
-
-      if (rEh.ok) {
-        const ehData = (await rEh.json()) as { evidence_hooks?: AdvisorEvidenceHooksPortfolioDto };
-        setEvidenceHooks(ehData.evidence_hooks ?? null);
-        setEvidenceHooksErr(null);
-      } else if (rEh.status === 401) {
-        setEvidenceHooks(null);
-        setEvidenceHooksErr("Evidence Hooks: nicht angemeldet.");
-      } else {
-        setEvidenceHooks(null);
-        setEvidenceHooksErr(`Evidence Hooks: HTTP ${rEh.status}`);
-      }
-    } catch {
-      setLoadError("Netzwerkfehler");
-      setPayload(null);
-      setAiGovernance(null);
-      setEvidenceHooks(null);
-      setEvidenceHooksErr(null);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!adminConfigured) return;
-    void load();
-  }, [adminConfigured, load]);
-
-  const fetchKpi = useCallback(async () => {
-    setKpiLoading(true);
-    setKpiErr(null);
-    try {
-      const w = Math.min(365, Math.max(7, kpiWindowDays));
-      const r = await fetch(`/api/internal/advisor/kpi-portfolio?window_days=${w}&persist_history=1`, {
-        credentials: "include",
-      });
-      if (r.status === 401) {
-        setKpiErr("KPI: nicht angemeldet.");
-        setKpiSnapshot(null);
-        return;
-      }
-      if (!r.ok) {
-        setKpiErr(`KPI: HTTP ${r.status}`);
-        setKpiSnapshot(null);
-        return;
-      }
-      const data = (await r.json()) as { advisor_kpi_portfolio?: AdvisorKpiPortfolioSnapshot };
-      setKpiSnapshot(data.advisor_kpi_portfolio ?? null);
-    } catch {
-      setKpiErr("KPI: Netzwerkfehler");
-      setKpiSnapshot(null);
-    } finally {
-      setKpiLoading(false);
-    }
-  }, [kpiWindowDays]);
-
-  const fetchKpiTrends = useCallback(async () => {
-    setKpiTrendsLoading(true);
-    setKpiTrendsErr(null);
-    try {
-      const w = Math.min(365, Math.max(7, kpiWindowDays));
-      const q = new URLSearchParams();
-      q.set("period", kpiTrendPeriod);
-      q.set("append", "0");
-      q.set("kpi_window_days", String(w));
-      if (readinessFilter !== "all") q.set("segment", readinessFilter);
-      const r = await fetch(`/api/internal/advisor/kpi-trends?${q}`, { credentials: "include" });
-      if (r.status === 401) {
-        setKpiTrendsErr("Trends: nicht angemeldet.");
-        setKpiTrends(null);
-        return;
-      }
-      if (!r.ok) {
-        setKpiTrendsErr(`Trends: HTTP ${r.status}`);
-        setKpiTrends(null);
-        return;
-      }
-      const data = (await r.json()) as { advisor_kpi_trends?: AdvisorKpiTrendsDto };
-      setKpiTrends(data.advisor_kpi_trends ?? null);
-    } catch {
-      setKpiTrendsErr("Trends: Netzwerkfehler");
-      setKpiTrends(null);
-    } finally {
-      setKpiTrendsLoading(false);
-    }
-  }, [kpiTrendPeriod, kpiWindowDays, readinessFilter]);
-
-  useEffect(() => {
-    if (!adminConfigured || !payload?.generated_at) return;
-    void fetchKpi();
-  }, [adminConfigured, payload?.generated_at, fetchKpi]);
-
-  useEffect(() => {
-    if (!adminConfigured || !kpiSnapshot || kpiErr) return;
-    void fetchKpiTrends();
-  }, [adminConfigured, kpiSnapshot, kpiErr, fetchKpiTrends]);
+  const fetchPortfolio = useCallback(async () => {
+    if (!adminConfigured) return null;
+    const [rPf, rAg, rEh] = await Promise.all([
+      fetch("/api/internal/advisor/kanzlei-portfolio", { credentials: "include" }),
+      fetch("/api/internal/advisor/ai-governance-overview", { credentials: "include" }),
+      fetch("/api/internal/advisor/evidence-hooks?markdown=0", { credentials: "include" }),
+    ]);
+    if (!rPf.ok) throw new Error(rPf.status === 401 ? "unauthorized" : `HTTP ${rPf.status}`);
+    const [pf, ag, eh] = await Promise.all([
+      rPf.json() as Promise<{ kanzlei_portfolio?: KanzleiPortfolioPayload }>,
+      rAg.ok ? rAg.json() as Promise<{ ai_governance_overview?: AdvisorAiGovernancePortfolioDto }> : null,
+      rEh.ok ? rEh.json() as Promise<{ evidence_hooks?: AdvisorEvidenceHooksPortfolioDto }> : null,
+    ]);
+    return {
+      payload: pf.kanzlei_portfolio ?? null,
+      aiGovernance: ag?.ai_governance_overview ?? null,
+      aiGovernanceError: rAg.ok ? null : rAg.status === 401 ? "AI-Governance: nicht angemeldet." : `AI-Governance: HTTP ${rAg.status}`,
+      evidenceHooks: eh?.evidence_hooks ?? null,
+      evidenceHooksErr: rEh.ok ? null : rEh.status === 401 ? "Evidence Hooks: nicht angemeldet." : `Evidence Hooks: HTTP ${rEh.status}`,
+    };
+  }, [adminConfigured]);
+  const { data: portfolio, loading, error: loadError, reload: load } = useAsyncResource(fetchPortfolio, null);
+  const payload = portfolio?.payload ?? null;
+  const aiGovernance = portfolio?.aiGovernance ?? null;
+  const aiGovernanceError = portfolio?.aiGovernanceError ?? null;
+  const evidenceHooks = portfolio?.evidenceHooks ?? null;
+  const evidenceHooksErr = portfolio?.evidenceHooksErr ?? null;
+  const generatedAt = payload?.generated_at;
+  const fetchKpiResource = useCallback(async () => {
+    if (!adminConfigured || !generatedAt) return null;
+    const w = Math.min(365, Math.max(7, kpiWindowDays));
+    const r = await fetch(`/api/internal/advisor/kpi-portfolio?window_days=${w}&persist_history=1`, { credentials: "include" });
+    if (!r.ok) throw new Error(r.status === 401 ? "KPI: nicht angemeldet." : `KPI: HTTP ${r.status}`);
+    const data = await r.json() as { advisor_kpi_portfolio?: AdvisorKpiPortfolioSnapshot };
+    return data.advisor_kpi_portfolio ?? null;
+  }, [adminConfigured, generatedAt, kpiWindowDays]);
+  const { data: kpiSnapshot, loading: kpiLoading, error: kpiErr, reload: fetchKpi } = useAsyncResource(fetchKpiResource, null);
+  const fetchTrendsResource = useCallback(async () => {
+    if (!adminConfigured || !kpiSnapshot || kpiErr) return null;
+    const q = new URLSearchParams({ period: kpiTrendPeriod, append: "0", kpi_window_days: String(Math.min(365, Math.max(7, kpiWindowDays))) });
+    if (readinessFilter !== "all") q.set("segment", readinessFilter);
+    const r = await fetch(`/api/internal/advisor/kpi-trends?${q}`, { credentials: "include" });
+    if (!r.ok) throw new Error(r.status === 401 ? "Trends: nicht angemeldet." : `Trends: HTTP ${r.status}`);
+    const data = await r.json() as { advisor_kpi_trends?: AdvisorKpiTrendsDto };
+    return data.advisor_kpi_trends ?? null;
+  }, [adminConfigured, kpiSnapshot, kpiErr, kpiTrendPeriod, kpiWindowDays, readinessFilter]);
+  const { data: kpiTrends, loading: kpiTrendsLoading, error: kpiTrendsErr } = useAsyncResource(fetchTrendsResource, null);
+  const manualRemTenantId = manualRemTenantChoice || payload?.rows[0]?.tenant_id || "";
+  const now = useCurrentTime();
 
   const filteredRows = useMemo(() => {
     if (!payload) return [];
@@ -780,26 +686,13 @@ export function KanzleiPortfolioCockpitClient({ adminConfigured }: Props) {
 
   const remindersDueUrgent = useMemo(() => {
     const list = payload?.open_reminders ?? [];
-    const now = Date.now();
     return list.filter((r) => isDueTodayOrOverdue(r.due_at, now));
-  }, [payload?.open_reminders]);
+  }, [payload?.open_reminders, now]);
 
   const remindersDueWeekNotUrgent = useMemo(() => {
     const list = payload?.open_reminders ?? [];
-    const now = Date.now();
     return list.filter((r) => isDueThisCalendarWeek(r.due_at, now) && !isDueTodayOrOverdue(r.due_at, now));
-  }, [payload?.open_reminders]);
-
-  useEffect(() => {
-    if (!payload?.rows.length) return;
-    setManualRemTenantId((prev) => (prev ? prev : payload.rows[0]!.tenant_id));
-    setManualRemDue((prev) => {
-      if (prev) return prev;
-      const d = new Date();
-      d.setDate(d.getDate() + 7);
-      return d.toISOString().slice(0, 10);
-    });
-  }, [payload?.rows]);
+  }, [payload?.open_reminders, now]);
 
   if (!adminConfigured) {
     return (

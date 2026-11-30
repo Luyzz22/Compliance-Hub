@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
+import { useCallback, useMemo, useState } from "react";
 
 import { AdvisorBoardReportsPanel } from "@/components/advisor/AdvisorBoardReportsPanel";
 import { AdvisorPortfolioExportToolbar, AdvisorPortfolioTable } from "@/components/advisor/AdvisorPortfolioTable";
@@ -43,9 +45,6 @@ function nis2Mean(t: AdvisorPortfolioTenantEntry): number {
 
 export default function AdvisorPortfolioPage() {
   const advisorId = ADVISOR_ID_FROM_ENV;
-  const [rows, setRows] = useState<AdvisorPortfolioTenantEntry[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [sortKey, setSortKey] = useState<SortKey>("advisor_priority");
   const [sortAsc, setSortAsc] = useState(true);
   const [onlyCriticalFilter, setOnlyCriticalFilter] = useState(false);
@@ -54,42 +53,16 @@ export default function AdvisorPortfolioPage() {
   const [segmentFilter, setSegmentFilter] = useState<PortfolioSegmentFilter | null>(null);
   const [regulatoryFilter, setRegulatoryFilter] = useState<PortfolioRegulatoryFilter | null>(null);
   const [onlyHighPriority, setOnlyHighPriority] = useState(false);
-  const [loadAttempt, setLoadAttempt] = useState(0);
   const showBoardReportsTab =
     Boolean(advisorId) && featureAdvisorWorkspace() && featureAiComplianceBoardReport();
   const [advisorTab, setAdvisorTab] = useState<AdvisorTab>("portfolio");
 
-  useEffect(() => {
-    if (!advisorId) {
-      setLoading(false);
-      setError("Kein Berater konfiguriert (NEXT_PUBLIC_ADVISOR_ID).");
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const data = await fetchAdvisorPortfolio(advisorId);
-        if (!cancelled) setRows(data.tenants);
-      } catch (e) {
-        if (!cancelled) {
-          const hint =
-            e instanceof Error && e.message
-              ? ` (${e.message})`
-              : "";
-          setError(
-            `Das Mandanten-Portfolio konnte nicht geladen werden.${hint} Bitte Netzwerk, API-Key und Header x-advisor-id prüfen und erneut versuchen.`,
-          );
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [advisorId, loadAttempt]);
+  const fetchPortfolio = useCallback(async () => {
+    if (!advisorId) throw new Error("Kein Berater konfiguriert (NEXT_PUBLIC_ADVISOR_ID).");
+    try { return (await fetchAdvisorPortfolio(advisorId)).tenants; }
+    catch (e) { throw new Error(`Das Mandanten-Portfolio konnte nicht geladen werden.${e instanceof Error && e.message ? ` (${e.message})` : ""} Bitte Netzwerk, API-Key und Header x-advisor-id prüfen und erneut versuchen.`); }
+  }, [advisorId]);
+  const { data: rows, loading, error, reload } = useAsyncResource<AdvisorPortfolioTenantEntry[]>(fetchPortfolio, []);
 
   const processed = useMemo(() => {
     let list = applyAdvisorPortfolioFilters(rows, {
@@ -220,7 +193,7 @@ export default function AdvisorPortfolioPage() {
             <button
               type="button"
               className="mt-3 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-900 hover:bg-red-100"
-              onClick={() => setLoadAttempt((n) => n + 1)}
+              onClick={() => void reload()}
             >
               Erneut laden
             </button>

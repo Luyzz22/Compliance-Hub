@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
+import React, { useCallback, useState } from "react";
 import Link from "next/link";
 
 import { useWorkspaceTenantIdClient } from "@/hooks/useWorkspaceTenantIdClient";
@@ -89,9 +91,6 @@ function buildHeaders(tenantId: string): Record<string, string> {
 
 export default function ComplianceCalendarPage() {
   const workspaceTenantId = useWorkspaceTenantIdClient();
-  const [deadlines, setDeadlines] = useState<Deadline[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [filterCategory, setFilterCategory] = useState<string>("all");
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [filterSystemOnly, setFilterSystemOnly] = useState(false);
@@ -104,32 +103,12 @@ export default function ComplianceCalendarPage() {
   const [newRegRef, setNewRegRef] = useState("");
   const [creating, setCreating] = useState(false);
 
-  const fetchDeadlines = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(
-        `${API_BASE_URL}/api/v1/compliance-calendar/deadlines`,
-        { headers: buildHeaders(workspaceTenantId) },
-      );
-      if (!res.ok) {
-        setError(`Fehler beim Laden (HTTP ${res.status})`);
-        return;
-      }
-      const data: Deadline[] = await res.json();
-      setDeadlines(data);
-    } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "Unbekannter Fehler",
-      );
-    } finally {
-      setLoading(false);
-    }
+  const loadDeadlines = useCallback(async () => {
+    const res = await fetch(`${API_BASE_URL}/api/v1/compliance-calendar/deadlines`, { headers: buildHeaders(workspaceTenantId) });
+    if (!res.ok) throw new Error(`Fehler beim Laden (HTTP ${res.status})`);
+    return await res.json() as Deadline[];
   }, [workspaceTenantId]);
-
-  useEffect(() => {
-    fetchDeadlines();
-  }, [fetchDeadlines]);
+  const { data: deadlines, error, setError, loading, reload: fetchDeadlines } = useAsyncResource<Deadline[]>(loadDeadlines, []);
 
   async function handleCreate() {
     if (!newTitle.trim() || !newDueDate) return;

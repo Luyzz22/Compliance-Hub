@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
+import React, { useCallback, useState } from "react";
 
 import {
   downloadAiActDocumentationMarkdown,
@@ -39,12 +41,14 @@ function statusLabel(status: string, hasDraftInEditor: boolean): string {
 
 export function AiActDocumentationClient({ aiSystemId }: Props) {
   const workspaceTenantId = useWorkspaceTenantIdClient();
+  return <DocumentationWorkspace key={JSON.stringify([workspaceTenantId, aiSystemId])} aiSystemId={aiSystemId} workspaceTenantId={workspaceTenantId} />;
+}
+
+function DocumentationWorkspace({ aiSystemId, workspaceTenantId }: Props & { workspaceTenantId: string }) {
   const enabled = featureAiActDocs();
   const llmDraftEnabled =
     featureLlmEnabled() && featureLlmLegalReasoning() && featureLlmReportAssistant();
 
-  const [items, setItems] = useState<AIActDocListItemPayload[] | null>(null);
-  const [loadErr, setLoadErr] = useState<string | null>(null);
   const [open, setOpen] = useState<AIActDocSectionKey | null>("RISK_MANAGEMENT");
   const [titleDraft, setTitleDraft] = useState("");
   const [mdDraft, setMdDraft] = useState("");
@@ -53,31 +57,17 @@ export function AiActDocumentationClient({ aiSystemId }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
-    setLoadErr(null);
-    try {
-      const res = await fetchAiActDocList(workspaceTenantId, aiSystemId);
-      setItems(res.items);
-    } catch (e) {
-      setLoadErr(e instanceof Error ? e.message : "Laden fehlgeschlagen");
-    }
-  }, [aiSystemId, workspaceTenantId]);
+  const fetchDocumentation = useCallback(async () => enabled ? (await fetchAiActDocList(workspaceTenantId, aiSystemId)).items : null, [enabled, workspaceTenantId, aiSystemId]);
+  const { data: items, error: loadErr, reload: refresh } = useAsyncResource<AIActDocListItemPayload[] | null>(fetchDocumentation, null);
 
-  useEffect(() => {
-    if (!enabled) return;
-    void refresh();
-  }, [enabled, refresh]);
-
-  useEffect(() => {
-    if (!items || !open) return;
-    const row = items.find((i) => i.section_key === open);
-    if (!row) return;
-    const t = row.doc?.title ?? row.default_title;
-    const c = row.doc?.content_markdown ?? "";
-    setTitleDraft(t);
-    setMdDraft(c);
+  const draftSource = items?.find((i) => i.section_key === open) ?? null;
+  const [previousDraftSource, setPreviousDraftSource] = useState(draftSource);
+  if (previousDraftSource !== draftSource) {
+    setPreviousDraftSource(draftSource);
+    setTitleDraft(draftSource?.doc?.title ?? draftSource?.default_title ?? "");
+    setMdDraft(draftSource?.doc?.content_markdown ?? "");
     setDirty(false);
-  }, [items, open]);
+  }
 
   if (!enabled) return null;
 

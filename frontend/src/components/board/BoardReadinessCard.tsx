@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
+import React, { useCallback, useState } from "react";
 
 import { HorizontalMetricBar } from "@/components/visualization/StrictCspMetrics";
 import {
@@ -82,39 +84,19 @@ export function BoardReadinessCard({
   isDemoTenant?: boolean;
   staticReadiness?: ReadinessScoreResponseDto;
 }) {
-  const staticMode = staticReadiness !== undefined;
-  const [data, setData] = useState<ReadinessScoreResponseDto | null>(() =>
-    staticMode ? staticReadiness : null,
-  );
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(() => !staticMode);
+  const [refreshRequested, setRefreshRequested] = useState(false);
   const [explainBusy, setExplainBusy] = useState(false);
   const [explainResult, setExplainResult] = useState<ReadinessScoreExplainResponseDto | null>(null);
   const [explainErr, setExplainErr] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      const r = await fetchTenantReadinessScore(tenantId);
-      setData(r);
-    } catch (e) {
-      setData(null);
-      setErr(e instanceof Error ? e.message : "Readiness Score konnte nicht geladen werden");
-    } finally {
-      setBusy(false);
-    }
-  }, [tenantId]);
-
-  useEffect(() => {
-    if (staticMode) {
-      setData(staticReadiness);
-      setBusy(false);
-      setErr(null);
-      return;
-    }
-    void load();
-  }, [load, staticMode, staticReadiness]);
+  const fetchReadiness = useCallback(() => staticReadiness !== undefined && !refreshRequested
+    ? Promise.resolve(staticReadiness) : fetchTenantReadinessScore(tenantId), [staticReadiness, refreshRequested, tenantId]);
+  const resource = useAsyncResource<ReadinessScoreResponseDto | null>(fetchReadiness, staticReadiness ?? null);
+  const { data, error: err, loading: busy } = resource;
+  const load = () => {
+    if (staticReadiness !== undefined && !refreshRequested) setRefreshRequested(true);
+    else void resource.reload();
+  };
 
   if (!featureReadinessScore()) {
     return null;

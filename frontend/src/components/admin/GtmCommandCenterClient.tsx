@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
+import { useCallback, useState } from "react";
 
 import { VerticalMetricBar } from "@/components/visualization/StrictCspMetrics";
 import { GTM_READINESS_LABELS_DE, GTM_READINESS_SHORT_DE } from "@/lib/gtmAccountReadiness";
@@ -78,57 +80,21 @@ type WeeklyReviewPayload = {
 };
 
 export function GtmCommandCenterClient({ adminConfigured }: Props) {
-  const [snapshot, setSnapshot] = useState<GtmDashboardSnapshot | null>(null);
-  const [productBridge, setProductBridge] = useState<GtmProductBridgePayload | null>(null);
-  const [weeklyReview, setWeeklyReview] = useState<WeeklyReviewPayload | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
   const [weeklyNoteDraft, setWeeklyNoteDraft] = useState("");
   const [weeklySaving, setWeeklySaving] = useState(false);
   const [weeklyMsg, setWeeklyMsg] = useState<string | null>(null);
-  const [boardReadinessBanner, setBoardReadinessBanner] = useState<BoardReadinessBanner | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const r = await fetch("/api/admin/gtm/summary", { credentials: "include" });
-      if (r.status === 401) {
-        setSnapshot(null);
-        setProductBridge(null);
-        setWeeklyReview(null);
-        setBoardReadinessBanner(null);
-        setLoadError("unauthorized");
-        return;
-      }
-      if (!r.ok) {
-        setLoadError(`HTTP ${r.status}`);
-        return;
-      }
-      const data = (await r.json()) as {
-        ok?: boolean;
-        snapshot?: GtmDashboardSnapshot;
-        weekly_review?: WeeklyReviewPayload;
-        product_bridge?: GtmProductBridgePayload;
-        board_readiness_banner?: BoardReadinessBanner;
-      };
-      setSnapshot(data.snapshot ?? null);
-      setProductBridge(data.product_bridge ?? null);
-      setBoardReadinessBanner(data.board_readiness_banner ?? null);
-      setWeeklyReview(
-        data.weekly_review ?? { last_reviewed_at: null, recent_notes: [] },
-      );
-    } catch {
-      setLoadError("Netzwerkfehler");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!adminConfigured) return;
-    void load();
-  }, [adminConfigured, load]);
+  const fetchSummary = useCallback(async () => {
+    if (!adminConfigured) return null;
+    const r = await fetch("/api/admin/gtm/summary", { credentials: "include" });
+    if (!r.ok) throw new Error(r.status === 401 ? "unauthorized" : `HTTP ${r.status}`);
+    return await r.json() as { snapshot?: GtmDashboardSnapshot; product_bridge?: GtmProductBridgePayload; weekly_review?: WeeklyReviewPayload; board_readiness_banner?: BoardReadinessBanner };
+  }, [adminConfigured]);
+  const { data, error: loadError, loading, reload: load } = useAsyncResource(fetchSummary, null);
+  const snapshot = data?.snapshot ?? null;
+  const productBridge = data?.product_bridge ?? null;
+  const weeklyReview = data?.weekly_review ?? null;
+  const boardReadinessBanner = data?.board_readiness_banner ?? null;
 
   async function submitWeeklyReview(mode: "mark_only" | "note_only" | "mark_with_note") {
     setWeeklySaving(true);

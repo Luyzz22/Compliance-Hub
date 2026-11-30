@@ -1,7 +1,9 @@
 "use client";
 
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { fetchBoardReports, generateBoardReport, type BoardReportListItemDto } from "@/lib/boardReportingApi";
@@ -19,24 +21,16 @@ function currentMonthlyBounds() {
   return { start, end, periodKey };
 }
 
-export function BoardReportsHubClient({ tenantId }: Props) {
+export function BoardReportsHubClient(props: Props) {
+  return <BoardReportsHubClientWorkspace key={props.tenantId} {...props} />;
+}
+
+function BoardReportsHubClientWorkspace({ tenantId }: Props) {
   const router = useRouter();
-  const [rows, setRows] = useState<BoardReportListItemDto[]>([]);
-  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const reload = useCallback(async () => {
-    setError(null);
-    try {
-      setRows(await fetchBoardReports(tenantId));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Laden fehlgeschlagen");
-    }
-  }, [tenantId]);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  const fetchResource = useCallback(() => fetchBoardReports(tenantId), [tenantId]);
+  const { data: rows, error: error, setError: setError } = useAsyncResource<BoardReportListItemDto[]>(fetchResource, []);
 
   async function onGenerateMonthly() {
     setBusy(true);

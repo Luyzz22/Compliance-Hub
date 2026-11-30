@@ -44,7 +44,11 @@ export interface SelfAssessmentWorkspaceClientProps {
   initialClassificationError?: string | null;
 }
 
-export function SelfAssessmentWorkspaceClient({
+export function SelfAssessmentWorkspaceClient(props: SelfAssessmentWorkspaceClientProps) {
+  return <SessionWorkspace key={JSON.stringify([props.tenantId, props.sessionId])} {...props} />;
+}
+
+function SessionWorkspace({
   tenantId,
   sessionId,
   initialSession,
@@ -97,21 +101,29 @@ export function SelfAssessmentWorkspaceClient({
     });
   }
 
-  useEffect(() => {
+  const [previousSession, setPreviousSession] = useState(initialSession);
+  if (previousSession !== initialSession) {
+    setPreviousSession(initialSession);
     setSession(initialSession);
-  }, [initialSession]);
+  }
 
-  useEffect(() => {
+  const [previousAnswers, setPreviousAnswers] = useState(initialAnswers);
+  if (previousAnswers !== initialAnswers) {
+    setPreviousAnswers(initialAnswers);
     setAnswers(initialAnswers);
-  }, [initialAnswers]);
+  }
 
-  useEffect(() => {
+  const [previousAudit, setPreviousAudit] = useState(initialAudit);
+  if (previousAudit !== initialAudit) {
+    setPreviousAudit(initialAudit);
     setAudit(initialAudit);
-  }, [initialAudit]);
+  }
 
-  useEffect(() => {
+  const [previousClassification, setPreviousClassification] = useState(initialClassification);
+  if (previousClassification !== initialClassification) {
+    setPreviousClassification(initialClassification);
     setClassification(initialClassification);
-  }, [initialClassification]);
+  }
 
   const ownerLabel = useMemo(() => {
     return session.owner ?? session.created_by ?? "—";

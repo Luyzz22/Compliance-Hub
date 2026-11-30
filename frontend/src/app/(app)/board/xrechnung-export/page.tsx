@@ -24,14 +24,9 @@ interface LineItem {
 
 export default function XRechnungExportPage() {
   const workspaceTenantId = useWorkspaceTenantIdClient();
-  const today = new Date().toISOString().slice(0, 10);
-  const dueDateDefault = new Date(Date.now() + 30 * 86400_000)
-    .toISOString()
-    .slice(0, 10);
-
   const [invoiceId, setInvoiceId] = useState("INV-2026-001");
-  const [issueDate, setIssueDate] = useState(today);
-  const [dueDate, setDueDate] = useState(dueDateDefault);
+  const [issueDate, setIssueDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [dueDate, setDueDate] = useState(() => new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10));
   const [sellerName, setSellerName] = useState("ComplianceHub GmbH");
   const [sellerTaxId, setSellerTaxId] = useState("DE123456789");
   const [sellerAddress, setSellerAddress] = useState(

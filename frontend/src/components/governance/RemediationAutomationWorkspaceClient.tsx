@@ -1,5 +1,7 @@
 "use client";
 
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -12,9 +14,6 @@ import {
   postAcknowledgeEscalation,
   postAutomationRun,
   type RemediationAutomationRunResponseDto,
-  type RemediationAutomationSummaryDto,
-  type RemediationEscalationItemDto,
-  type RemediationReminderItemDto,
 } from "@/lib/remediationAutomationApi";
 import { CH_BTN_PRIMARY, CH_BTN_SECONDARY, CH_CARD, CH_SECTION_LABEL } from "@/lib/boardLayout";
 
@@ -28,40 +27,29 @@ function sevTone(s: string): "success" | "warning" | "neutral" {
   return "neutral";
 }
 
-export function RemediationAutomationWorkspaceClient({ tenantId }: Props) {
-  const [summary, setSummary] = useState<RemediationAutomationSummaryDto | null>(null);
-  const [escalations, setEscalations] = useState<RemediationEscalationItemDto[]>([]);
-  const [reminders, setReminders] = useState<RemediationReminderItemDto[]>([]);
+export function RemediationAutomationWorkspaceClient(props: Props) {
+  return <RemediationAutomationWorkspaceClientWorkspace key={props.tenantId} {...props} />;
+}
+
+function RemediationAutomationWorkspaceClientWorkspace({ tenantId }: Props) {
   const [lastRun, setLastRun] = useState<RemediationAutomationRunResponseDto | null>(null);
   const [sevFilter, setSevFilter] = useState("");
-  const [err, setErr] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [ackingActionId, setAckingActionId] = useState<string | null>(null);
 
-  const reload = useCallback(async () => {
-    setErr(null);
-    try {
-      const [s, e, r] = await Promise.all([
-        fetchAutomationSummary(tenantId),
-        fetchEscalations(tenantId, {
-          status: "open",
-          limit: 150,
-          severity: sevFilter || undefined,
-        }),
-        fetchReminders(tenantId, { status: "open", limit: 150 }),
-      ]);
-      setSummary(s);
-      setEscalations(e.items);
-      setReminders(r.items);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "Laden fehlgeschlagen");
-    }
+  const fetchAutomation = useCallback(async () => {
+    const [summary, escalations, reminders] = await Promise.all([
+      fetchAutomationSummary(tenantId),
+      fetchEscalations(tenantId, { status: "open", limit: 150, severity: sevFilter || undefined }),
+      fetchReminders(tenantId, { status: "open", limit: 150 }),
+    ]);
+    return { summary, escalations: escalations.items, reminders: reminders.items };
   }, [tenantId, sevFilter]);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  const { data, error: err, setError: setErr, reload } = useAsyncResource(fetchAutomation, null);
+  const summary = data?.summary ?? null;
+  const escalations = data?.escalations ?? [];
+  const reminders = data?.reminders ?? [];
 
   useEffect(() => {
     if (!successMsg) return;

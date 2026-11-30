@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import { EvidenceAttachmentsSection } from "@/components/evidence/EvidenceAttachmentsSection";
 import {
   createBoardReportAuditRecord,
@@ -48,7 +48,7 @@ export function BoardReportAuditSection() {
   const [expandedHighRiskId, setExpandedHighRiskId] = useState<string | null>(
     null,
   );
-  const [scenarioTargetAuditId, setScenarioTargetAuditId] = useState<
+  const [chosenAuditId, setScenarioTargetAuditId] = useState<
     string | null
   >(null);
   const [loading, setLoading] = useState(false);
@@ -56,15 +56,8 @@ export function BoardReportAuditSection() {
   const [error, setError] = useState<string | null>(null);
   const [createdId, setCreatedId] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (records.length === 0) {
-      setScenarioTargetAuditId(null);
-      return;
-    }
-    setScenarioTargetAuditId((prev) =>
-      prev && records.some((r) => r.id === prev) ? prev : records[0].id,
-    );
-  }, [records]);
+  const scenarioTargetAuditId = records.some((r) => r.id === chosenAuditId)
+    ? chosenAuditId : (records[0]?.id ?? null);
 
   const loadRecords = useCallback(async () => {
     setLoading(true);

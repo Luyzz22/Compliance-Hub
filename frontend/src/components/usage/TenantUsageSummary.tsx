@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
+import { useCallback, useState } from "react";
 
 import {
   fetchAdvisorTenantUsageMetrics,
@@ -44,30 +46,9 @@ export function TenantUsageSummary(props: TenantUsageSummaryProps) {
   const mode = props.mode;
   const tenantId = props.tenantId;
   const advisorId = mode === "advisor" ? props.advisorId : "";
-  const [metrics, setMetrics] = useState<TenantUsageMetrics | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const m =
-        mode === "tenant"
-          ? await fetchTenantUsageMetrics(tenantId)
-          : await fetchAdvisorTenantUsageMetrics(advisorId, tenantId);
-      setMetrics(m);
-    } catch (e) {
-      setMetrics(null);
-      setError(e instanceof Error ? e.message : "Metriken nicht ladbar.");
-    } finally {
-      setLoading(false);
-    }
-  }, [mode, tenantId, advisorId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const fetchResource = useCallback(() => mode === "tenant" ? fetchTenantUsageMetrics(tenantId) : fetchAdvisorTenantUsageMetrics(advisorId, tenantId), [mode, tenantId, advisorId]);
+  const { data: metrics, error: error, loading: loading, reload: load } = useAsyncResource<TenantUsageMetrics | null>(fetchResource, null);
 
   const tid = tenantId;
 

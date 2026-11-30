@@ -1,6 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+import { useKeyedState } from "@/hooks/useKeyedState";
+import { useCurrentTime } from "@/hooks/useCurrentTime";
+
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import {
   KanzleiReviewPlaybookHelper,
@@ -16,7 +20,7 @@ import type { AdvisorMandantHistoryApiDto, KanzleiPortfolioPayload, KanzleiPortf
 import { KANZLEI_MANY_OPEN_POINTS } from "@/lib/kanzleiPortfolioScoring";
 import { daysSinceValidIso, isNonEmptyUnparsableIso } from "@/lib/mandantHistoryMerge";
 
-type Props = { adminConfigured: boolean };
+type Props = { adminConfigured: boolean; initialClientId?: string };
 
 function advisorExportHistSignalDe(h: AdvisorMandantHistoryApiDto): string {
   const exportMalformed =
@@ -65,182 +69,62 @@ function buildExportPagePlaybookSnapshot(
   return null;
 }
 
-export function AdvisorMandantExportClient({ adminConfigured }: Props) {
-  const [clientId, setClientId] = useState("");
-  const [payload, setPayload] = useState<MandantReadinessAdvisorPayload | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [bundleLoading, setBundleLoading] = useState(false);
-  const [history, setHistory] = useState<AdvisorMandantHistoryApiDto | null>(null);
-  const [histLoading, setHistLoading] = useState(false);
+export function AdvisorMandantExportClient(props: Props) {
+  return <MandantExportWorkspace key={props.initialClientId ?? ""} {...props} />;
+}
+
+function MandantExportWorkspace({ adminConfigured, initialClientId = "" }: Props) {
+  const [clientId, setClientId] = useState(initialClientId);
+  const [payload, setPayload] = useKeyedState<MandantReadinessAdvisorPayload | null>(clientId, null);
+  const [loading, setLoading] = useKeyedState(clientId, false);
+  const [error, setError] = useKeyedState<string | null>(clientId, null);
+  const [msg, setMsg] = useKeyedState<string | null>(clientId, null);
+  const [bundleLoading, setBundleLoading] = useKeyedState(clientId, false);
   const [reviewNote, setReviewNote] = useState("");
-  const [reviewBusy, setReviewBusy] = useState(false);
-  const [portfolioRow, setPortfolioRow] = useState<KanzleiPortfolioRow | null>(null);
-  const [portfolioLoading, setPortfolioLoading] = useState(false);
-  const [tenantReminders, setTenantReminders] = useState<MandantReminderRecord[]>([]);
-  const [remLoading, setRemLoading] = useState(false);
-  const [remPatchId, setRemPatchId] = useState<string | null>(null);
-  const [newRemDue, setNewRemDue] = useState("");
+  const [reviewBusy, setReviewBusy] = useKeyedState(clientId, false);
+  const [remPatchId, setRemPatchId] = useKeyedState<string | null>(clientId, null);
+  const [newRemDue, setNewRemDue] = useState(() => {
+    const d = new Date(); d.setDate(d.getDate() + 7); return d.toISOString().slice(0, 10);
+  });
   const [newRemCat, setNewRemCat] = useState<"manual" | "follow_up_note">("follow_up_note");
   const [newRemNote, setNewRemNote] = useState("");
-  const [newRemBusy, setNewRemBusy] = useState(false);
+  const [newRemBusy, setNewRemBusy] = useKeyedState(clientId, false);
 
-  const remindersFetchGen = useRef(0);
-  const portfolioFetchGen = useRef(0);
-  const historyFetchGen = useRef(0);
   const loadOpGen = useRef(0);
   const bundleOpGen = useRef(0);
 
-  useEffect(() => {
-    if (!clientId.trim()) {
-      loadOpGen.current += 1;
-      bundleOpGen.current += 1;
-      setLoading(false);
-      setBundleLoading(false);
-    }
-  }, [clientId]);
-
-  const fetchTenantReminders = useCallback(async () => {
-    const gen = ++remindersFetchGen.current;
-    const id = clientId.trim();
-    if (!id) {
-      setTenantReminders([]);
-      setRemLoading(false);
-      return;
-    }
-    setRemLoading(true);
-    try {
-      const q = new URLSearchParams({ client_id: id, status: "open" });
-      const r = await fetch(`/api/internal/advisor/mandant-reminders?${q}`, { credentials: "include" });
-      if (gen !== remindersFetchGen.current) {
-        return;
-      }
-      if (!r.ok) {
-        setTenantReminders([]);
-        return;
-      }
-      const data = (await r.json()) as { reminders?: MandantReminderRecord[] };
-      if (gen !== remindersFetchGen.current) {
-        return;
-      }
-      setTenantReminders(data.reminders ?? []);
-    } catch {
-      if (gen !== remindersFetchGen.current) {
-        return;
-      }
-      setTenantReminders([]);
-    } finally {
-      if (gen === remindersFetchGen.current) {
-        setRemLoading(false);
-      }
-    }
-  }, [clientId]);
-
-  useEffect(() => {
-    void fetchTenantReminders();
-  }, [fetchTenantReminders]);
-
-  useEffect(() => {
-    if (!clientId.trim()) return;
-    setNewRemDue((prev) => {
-      if (prev) return prev;
-      const d = new Date();
-      d.setDate(d.getDate() + 7);
-      return d.toISOString().slice(0, 10);
-    });
-  }, [clientId]);
-
-  const fetchPortfolioRow = useCallback(async () => {
-    const gen = ++portfolioFetchGen.current;
-    const id = clientId.trim();
-    if (!id) {
-      setPortfolioRow(null);
-      setPortfolioLoading(false);
-      return;
-    }
-    setPortfolioLoading(true);
-    try {
-      const r = await fetch("/api/internal/advisor/kanzlei-portfolio", { credentials: "include" });
-      if (gen !== portfolioFetchGen.current) {
-        return;
-      }
-      if (!r.ok) {
-        setPortfolioRow(null);
-        return;
-      }
-      const data = (await r.json()) as { ok?: boolean; kanzlei_portfolio?: KanzleiPortfolioPayload };
-      if (gen !== portfolioFetchGen.current) {
-        return;
-      }
-      const rows = data.kanzlei_portfolio?.rows ?? [];
-      setPortfolioRow(rows.find((x) => x.tenant_id === id) ?? null);
-    } catch {
-      if (gen !== portfolioFetchGen.current) {
-        return;
-      }
-      setPortfolioRow(null);
-    } finally {
-      if (gen === portfolioFetchGen.current) {
-        setPortfolioLoading(false);
-      }
-    }
-  }, [clientId]);
-
-  const fetchHistory = useCallback(async () => {
-    const gen = ++historyFetchGen.current;
-    const id = clientId.trim();
-    if (!id) {
-      setHistory(null);
-      setHistLoading(false);
-      return;
-    }
-    setHistLoading(true);
-    try {
-      const q = new URLSearchParams({ client_id: id });
-      const r = await fetch(`/api/internal/advisor/mandant-history?${q}`, { credentials: "include" });
-      if (gen !== historyFetchGen.current) {
-        return;
-      }
-      if (!r.ok) {
-        setHistory(null);
-        return;
-      }
-      const data = (await r.json()) as { mandant_history?: AdvisorMandantHistoryApiDto };
-      if (gen !== historyFetchGen.current) {
-        return;
-      }
-      setHistory(data.mandant_history ?? null);
-    } catch {
-      if (gen !== historyFetchGen.current) {
-        return;
-      }
-      setHistory(null);
-    } finally {
-      if (gen === historyFetchGen.current) {
-        setHistLoading(false);
-      }
-    }
-  }, [clientId]);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const c = new URLSearchParams(window.location.search).get("client_id")?.trim();
-    if (c) setClientId(c);
-  }, []);
-
-  useEffect(() => {
-    void fetchHistory();
-  }, [fetchHistory]);
-
-  useEffect(() => {
-    void fetchPortfolioRow();
-  }, [fetchPortfolioRow]);
-
-  const playbookSnapshot = useMemo(
-    () => buildExportPagePlaybookSnapshot(portfolioRow, history, Date.now()),
-    [portfolioRow, history],
-  );
+  const id = clientId.trim();
+  const loadReminders = useCallback(async () => {
+    if (!adminConfigured || !id) return [];
+    const q = new URLSearchParams({ client_id: id, status: "open" });
+    const r = await fetch(`/api/internal/advisor/mandant-reminders?${q}`, { credentials: "include" });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const data = await r.json() as { reminders?: MandantReminderRecord[] };
+    return data.reminders ?? [];
+  }, [adminConfigured, id]);
+  const { data: tenantReminders, loading: remindersPending, reload: fetchTenantReminders } = useAsyncResource(loadReminders, []);
+  const loadPortfolio = useCallback(async () => {
+    if (!adminConfigured || !id) return null;
+    const r = await fetch("/api/internal/advisor/kanzlei-portfolio", { credentials: "include" });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const data = await r.json() as { kanzlei_portfolio?: KanzleiPortfolioPayload };
+    return data.kanzlei_portfolio?.rows.find((row) => row.tenant_id === id) ?? null;
+  }, [adminConfigured, id]);
+  const { data: portfolioRow, loading: portfolioPending, reload: fetchPortfolioRow } = useAsyncResource(loadPortfolio, null);
+  const loadHistory = useCallback(async () => {
+    if (!adminConfigured || !id) return null;
+    const q = new URLSearchParams({ client_id: id });
+    const r = await fetch(`/api/internal/advisor/mandant-history?${q}`, { credentials: "include" });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const data = await r.json() as { mandant_history?: AdvisorMandantHistoryApiDto };
+    return data.mandant_history ?? null;
+  }, [adminConfigured, id]);
+  const { data: history, setData: setHistory, loading: historyPending, reload: fetchHistory } = useAsyncResource(loadHistory, null);
+  const remLoading = Boolean(id) && remindersPending;
+  const histLoading = Boolean(id) && historyPending;
+  const portfolioLoading = Boolean(id) && portfolioPending;
+  const now = useCurrentTime();
+  const playbookSnapshot = useMemo(() => buildExportPagePlaybookSnapshot(portfolioRow, history, now), [portfolioRow, history, now]);
 
   const load = useCallback(async () => {
     const id = clientId.trim();
@@ -296,7 +180,7 @@ export function AdvisorMandantExportClient({ adminConfigured }: Props) {
         setLoading(false);
       }
     }
-  }, [clientId, fetchHistory, fetchPortfolioRow, fetchTenantReminders]);
+  }, [clientId, fetchHistory, fetchPortfolioRow, fetchTenantReminders, setError, setLoading, setMsg, setPayload]);
 
   const copyMd = useCallback(async () => {
     if (!payload?.markdown_de) return;
@@ -306,7 +190,7 @@ export function AdvisorMandantExportClient({ adminConfigured }: Props) {
     } catch {
       setMsg("Kopieren fehlgeschlagen.");
     }
-  }, [payload?.markdown_de]);
+  }, [payload, setMsg]);
 
   const downloadMd = useCallback(() => {
     if (!payload?.markdown_de) return;
@@ -376,7 +260,7 @@ export function AdvisorMandantExportClient({ adminConfigured }: Props) {
         setBundleLoading(false);
       }
     }
-  }, [clientId, fetchHistory, fetchPortfolioRow, fetchTenantReminders]);
+  }, [clientId, fetchHistory, fetchPortfolioRow, fetchTenantReminders, setBundleLoading, setError, setMsg]);
 
   const submitReview = useCallback(async () => {
     const id = clientId.trim();
@@ -416,7 +300,7 @@ export function AdvisorMandantExportClient({ adminConfigured }: Props) {
     } finally {
       setReviewBusy(false);
     }
-  }, [clientId, reviewNote, fetchPortfolioRow, fetchTenantReminders]);
+  }, [clientId, setReviewBusy, setError, setMsg, reviewNote, setHistory, fetchPortfolioRow, fetchTenantReminders]);
 
   const patchTenantReminder = useCallback(
     async (reminderId: string, status: "done" | "dismissed") => {
@@ -433,7 +317,7 @@ export function AdvisorMandantExportClient({ adminConfigured }: Props) {
         setRemPatchId(null);
       }
     },
-    [fetchTenantReminders],
+    [fetchTenantReminders, setRemPatchId],
   );
 
   const submitNewReminder = useCallback(async () => {
@@ -465,7 +349,7 @@ export function AdvisorMandantExportClient({ adminConfigured }: Props) {
     } finally {
       setNewRemBusy(false);
     }
-  }, [clientId, fetchTenantReminders, newRemCat, newRemDue, newRemNote]);
+  }, [clientId, fetchTenantReminders, newRemCat, newRemDue, newRemNote, setError, setMsg, setNewRemBusy]);
 
   function formatHist(iso: string | null): string {
     if (!iso) return "—";

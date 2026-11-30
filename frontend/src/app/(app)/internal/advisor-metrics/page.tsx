@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
+import { useCallback, useMemo, useState } from "react";
 
 import { EnterprisePageHeader } from "@/components/sbs/EnterprisePageHeader";
 import { SegmentedMetricBar } from "@/components/visualization/StrictCspMetrics";
@@ -60,29 +62,11 @@ function DistributionBar({ data, total }: { data: Record<string, number>; total:
 
 export default function AdvisorMetricsPage() {
   const enabled = featureAdvisorMetricsInternal();
-  const [data, setData] = useState<AdvisorMetricsDto | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [tenantFilter, setTenantFilter] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params: Record<string, string> = {};
-      if (tenantFilter.trim()) params.tenant_id = tenantFilter.trim();
-      const d = await fetchAdvisorMetrics(params);
-      setData(d);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Metriken konnten nicht geladen werden.");
-    } finally {
-      setLoading(false);
-    }
-  }, [tenantFilter]);
-
-  useEffect(() => {
-    if (enabled) void load();
-  }, [enabled, load]);
+  const fetchResource = useCallback(() => enabled ? fetchAdvisorMetrics(tenantFilter.trim() ? { tenant_id: tenantFilter.trim() } : {}) : Promise.resolve(null), [enabled, tenantFilter]);
+  const { data: data, error: resourceError, loading: loading, reload: load } = useAsyncResource<AdvisorMetricsDto | null>(fetchResource, null);
+  const error = resourceError;
 
   const modeTotal = useMemo(
     () => Object.values(data?.retrieval_mode_distribution ?? {}).reduce((a, b) => a + b, 0),

@@ -1,5 +1,9 @@
 "use client";
 
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
+import { useKeyedState } from "@/hooks/useKeyedState";
+
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 
@@ -55,12 +59,14 @@ const mdComponents = {
   ),
 };
 
-export function AiComplianceBoardReportClient({ tenantId }: { tenantId: string }) {
+export function AiComplianceBoardReportClient(props: { tenantId: string }) {
+  return <AiComplianceBoardReportClientWorkspace key={props.tenantId} {...props} />;
+}
+
+function AiComplianceBoardReportClientWorkspace({ tenantId }: { tenantId: string }) {
   const { mutationsBlocked, isDemoTenant } = useWorkspaceMode(tenantId);
-  const [history, setHistory] = useState<AiComplianceBoardReportListItemDto[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [detail, setDetail] = useState<AiComplianceBoardReportDetailDto | null>(null);
-  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const [chosenId, setSelectedId] = useState<string | null>(null);
+
   const [wizardOpen, setWizardOpen] = useState(false);
   const [audience, setAudience] = useState<AiComplianceBoardReportAudience>("board");
   const [fwSelected, setFwSelected] = useState<Record<string, boolean>>(() =>
@@ -72,24 +78,14 @@ export function AiComplianceBoardReportClient({ tenantId }: { tenantId: string }
 
   const allFwKeys = useMemo(() => ALL_FRAMEWORKS.map((f) => f.key), []);
 
-  const refreshHistory = useCallback(async () => {
-    setLoadErr(null);
-    try {
-      const list = await fetchAiComplianceBoardReports(tenantId);
-      setHistory(list);
-      setSelectedId((prev) => prev ?? (list[0]?.id ?? null));
-    } catch (e) {
-      setLoadErr(e instanceof Error ? e.message : "Liste konnte nicht geladen werden");
-    }
-  }, [tenantId]);
+  const fetchHistory = useCallback(() => fetchAiComplianceBoardReports(tenantId), [tenantId]);
+  const { data: history, error: loadErr, reload: refreshHistory } = useAsyncResource<AiComplianceBoardReportListItemDto[]>(fetchHistory, []);
 
-  useEffect(() => {
-    void refreshHistory();
-  }, [refreshHistory]);
+  const selectedId = history.some((row) => row.id === chosenId) ? chosenId : (history[0]?.id ?? null);
+  const [detail, setDetail] = useKeyedState<AiComplianceBoardReportDetailDto | null>(JSON.stringify([tenantId, selectedId]), null);
 
   useEffect(() => {
     if (!selectedId) {
-      setDetail(null);
       return;
     }
     let cancelled = false;
@@ -108,7 +104,7 @@ export function AiComplianceBoardReportClient({ tenantId }: { tenantId: string }
     return () => {
       cancelled = true;
     };
-  }, [tenantId, selectedId]);
+  }, [tenantId, selectedId, setDetail]);
 
   const focusFrameworksForApi = (): string[] | null => {
     if (aiActOnly) {

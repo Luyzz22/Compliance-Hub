@@ -61,7 +61,7 @@ export function BoardReadinessBriefingPanel() {
     } catch {
       setBaselineMsg("Kopieren nicht möglich (Browser-Berechtigung).");
     }
-  }, [briefing?.markdown_de]);
+  }, [briefing]);
 
   const downloadMd = useCallback(() => {
     if (!briefing?.markdown_de) return;

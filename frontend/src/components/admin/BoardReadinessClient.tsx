@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
+import { useCallback, useMemo } from "react";
 
 import { BoardReadinessBriefingPanel } from "@/components/admin/BoardReadinessBriefingPanel";
 import { BoardQuarterlyPackPanel } from "@/components/admin/BoardQuarterlyPackPanel";
@@ -22,37 +24,15 @@ function trafficLabel(s: BoardReadinessTraffic): string {
 }
 
 export function BoardReadinessClient({ adminConfigured }: Props) {
-  const [payload, setPayload] = useState<BoardReadinessPayload | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const r = await fetch("/api/admin/board-readiness", { credentials: "include" });
-      if (r.status === 401) {
-        setPayload(null);
-        setLoadError("unauthorized");
-        return;
-      }
-      if (!r.ok) {
-        setLoadError(`HTTP ${r.status}`);
-        return;
-      }
-      const data = (await r.json()) as { ok?: boolean; board_readiness?: BoardReadinessPayload };
-      setPayload(data.board_readiness ?? null);
-    } catch {
-      setLoadError("Netzwerkfehler");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!adminConfigured) return;
-    void load();
-  }, [adminConfigured, load]);
+  const fetchReadiness = useCallback(async () => {
+    if (!adminConfigured) return null;
+    const r = await fetch("/api/admin/board-readiness", { credentials: "include" });
+    if (!r.ok) throw new Error(r.status === 401 ? "unauthorized" : `HTTP ${r.status}`);
+    const data = await r.json() as { board_readiness?: BoardReadinessPayload };
+    return data.board_readiness ?? null;
+  }, [adminConfigured]);
+  const { data: payload, error: loadError, loading, reload: load } = useAsyncResource(fetchReadiness, null);
 
   const sortedAttention = useMemo(() => {
     const rank: Record<BoardReadinessTraffic, number> = { red: 0, amber: 1, green: 2 };

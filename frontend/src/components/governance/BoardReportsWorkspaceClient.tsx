@@ -1,7 +1,9 @@
 "use client";
 
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { GovernanceWorkspaceLayout } from "@/components/governance/GovernanceWorkspaceLayout";
@@ -26,25 +28,17 @@ function metricTone(m: BoardMetricDto) {
   return "text-emerald-800";
 }
 
-export function BoardReportsWorkspaceClient({ tenantId, reportId }: Props) {
+export function BoardReportsWorkspaceClient(props: Props) {
+  return <BoardReportsWorkspaceClientWorkspace key={JSON.stringify([props.tenantId, props.reportId])} {...props} />;
+}
+
+function BoardReportsWorkspaceClientWorkspace({ tenantId, reportId }: Props) {
   const router = useRouter();
   const [tab, setTab] = useState<"overview" | "actions" | "trends" | "trail">("overview");
-  const [report, setReport] = useState<BoardReportDetailDto | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      setReport(await fetchBoardReport(tenantId, reportId));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Laden fehlgeschlagen");
-    }
-  }, [tenantId, reportId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const fetchResource = useCallback(() => fetchBoardReport(tenantId, reportId), [tenantId, reportId]);
+  const { data: report, error: error, setError: setError } = useAsyncResource<BoardReportDetailDto | null>(fetchResource, null);
 
   async function regenerateCurrentPeriod() {
     if (!report) return;
