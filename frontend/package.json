@@ -19,11 +19,11 @@
   "dependencies": {
     "@aws-sdk/client-s3": "3.1110.0",
     "@azure/msal-node": "7.2.3",
-    "jszip": "^3.10.1",
+    "jszip": "^3.10.2",
     "next": "16.4.6",
     "pg": "8.23.0",
-    "react": "19.2.7",
-    "react-dom": "19.2.7",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "react-markdown": "^10.1.0",
     "server-only": "0.0.1"
   },
@@ -37,7 +37,7 @@
     "@vitejs/plugin-react": "6.3.0",
     "eslint": "^9",
     "eslint-config-next": "16.3.1",
-    "jsdom": "^30.0.1",
+    "jsdom": "^31.0.1",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vite": "8.3.8",
