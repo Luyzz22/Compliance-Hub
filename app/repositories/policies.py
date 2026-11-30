@@ -128,6 +128,76 @@ class PolicyRepository:
     def _builtin_policies_for_tenant(self, tenant_id: str) -> list[Policy]:
         return [
             Policy(
+                id="builtin-human-oversight",
+                tenant_id=tenant_id,
+                name="Builtin: High risk requires confirmed human oversight",
+                description="False and unknown oversight require review for high-risk systems.",
+                rules=[
+                    Rule(
+                        id="high-risk-without-human-oversight",
+                        policy_id="builtin-human-oversight",
+                        tenant_id=tenant_id,
+                        name="High risk requires human oversight",
+                        description="High-risk systems require confirmed human oversight.",
+                        severity=Severity.high,
+                        message="High risk AI system without human oversight enabled.",
+                        conditions=[
+                            PolicyRuleCondition(field_path="risk_level", expected="high"),
+                            PolicyRuleCondition(
+                                field_path="human_oversight_enabled",
+                                expected=True,
+                                operator="not_equals",
+                            ),
+                        ],
+                    )
+                ],
+            ),
+            Policy(
+                id="builtin-production-governance",
+                tenant_id=tenant_id,
+                name="Builtin: Production governance",
+                description="Production AI systems require a documented owner email.",
+                rules=[
+                    Rule(
+                        id="production-without-owner",
+                        policy_id="builtin-production-governance",
+                        tenant_id=tenant_id,
+                        name="Production requires an owner",
+                        description="If environment is production, owner_email must be present.",
+                        severity=Severity.medium,
+                        message="Production AI system without owner email.",
+                        conditions=[
+                            PolicyRuleCondition(field_path="environment", expected="production"),
+                            PolicyRuleCondition(
+                                field_path="owner_email", expected=True, operator="is_blank"
+                            ),
+                        ],
+                    )
+                ],
+            ),
+            Policy(
+                id="builtin-documentation",
+                tenant_id=tenant_id,
+                name="Builtin: Documentation completeness",
+                description="AI systems require a documented business purpose.",
+                rules=[
+                    Rule(
+                        id="missing-business-purpose",
+                        policy_id="builtin-documentation",
+                        tenant_id=tenant_id,
+                        name="Business purpose must be documented",
+                        description="business_purpose must be present and nonblank.",
+                        severity=Severity.medium,
+                        message="AI system without documented business purpose.",
+                        conditions=[
+                            PolicyRuleCondition(
+                                field_path="business_purpose", expected=True, operator="is_blank"
+                            )
+                        ],
+                    )
+                ],
+            ),
+            Policy(
                 id="builtin-high-risk-dpia",
                 tenant_id=tenant_id,
                 name="Builtin: High risk requires DPIA",

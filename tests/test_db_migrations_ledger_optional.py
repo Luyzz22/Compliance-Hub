@@ -127,7 +127,8 @@ def test_run_all_ledgerless_reports_unsatisfied_without_ddl(tmp_path) -> None:
     assert "20260820_scim_tenant_profile" in ids
     assert "20260820_scope_and_reencrypt_mfa" in ids
     assert "20260820_upgrade_audit_integrity" in ids
-    assert len(ids) == 39
+    assert "20261130_add_ai_system_governance_fields" in ids
+    assert len(ids) == 40
     cols = {c["name"] for c in inspect(engine).get_columns("tenants")}
     assert "kritis_sector" not in cols
     engine.dispose()

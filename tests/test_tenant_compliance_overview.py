@@ -24,6 +24,7 @@ def test_tenant_compliance_overview_aggregates_status_and_violations():
             "id": "tenant-overview-compliant",
             "name": "Compliant System",
             "description": "No builtin violations",
+            "business_purpose": "Synthetic quality monitoring",
             "business_unit": "Ops",
             "risk_level": "low",
             "ai_act_category": "minimal_risk",
@@ -82,13 +83,15 @@ def test_tenant_compliance_overview_aggregates_status_and_violations():
 
     assert overview["violations_by_rule"] == {
         "high-risk-without-dpia": 1,
+        "high-risk-without-human-oversight": 1,
+        "missing-business-purpose": 2,
         "high-criticality-without-owner": 1,
         "nis2-incident-runbook-missing": 2,
         "nis2-supplier-risk-register-missing": 2,
         "nis2-backup-recovery-missing": 2,
     }
     assert overview["violations_by_severity"] == {
-        "high": 7,
-        "medium": 1,
+        "high": 8,
+        "medium": 3,
     }
     assert overview["last_evaluated_at"] is not None
