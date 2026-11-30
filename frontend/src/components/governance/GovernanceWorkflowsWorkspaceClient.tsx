@@ -1,5 +1,9 @@
 "use client";
 
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
+import { useKeyedState } from "@/hooks/useKeyedState";
+
 import { useCallback, useEffect, useState } from "react";
 
 import { GovernanceWorkspaceLayout } from "@/components/governance/GovernanceWorkspaceLayout";
@@ -16,12 +20,7 @@ import {
   postTestNotification,
   postWorkflowRun,
   WorkflowApiError,
-  type GovernanceWorkflowDashboardDto,
-  type WorkflowEventDto,
-  type WorkflowNotificationDeliveryDto,
-  type WorkflowNotificationDto,
   type WorkflowRunListItem,
-  type WorkflowTaskListItemDto,
   type WorkflowTaskDetailDto,
 } from "@/lib/governanceWorkflowApi";
 import {
@@ -74,13 +73,12 @@ function pickDefaultTargetStatus(current: string): WorkflowTaskStatus {
   return next ?? current;
 }
 
-export function GovernanceWorkflowsWorkspaceClient({ tenantId }: Props) {
+export function GovernanceWorkflowsWorkspaceClient(props: Props) {
+  return <GovernanceWorkflowsWorkspaceClientWorkspace key={props.tenantId} {...props} />;
+}
+
+function GovernanceWorkflowsWorkspaceClientWorkspace({ tenantId }: Props) {
   const [activeTab, setActiveTab] = useState<"main" | "events" | "notif">("main");
-  const [dash, setDash] = useState<GovernanceWorkflowDashboardDto | null>(null);
-  const [tasks, setTasks] = useState<WorkflowTaskListItemDto[]>([]);
-  const [events, setEvents] = useState<WorkflowEventDto[]>([]);
-  const [notifs, setNotifs] = useState<WorkflowNotificationDto[]>([]);
-  const [deliv, setDeliv] = useState<WorkflowNotificationDeliveryDto[]>([]);
   const [notice, setNotice] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [fStatus, setFStatus] = useState("");
@@ -88,9 +86,25 @@ export function GovernanceWorkflowsWorkspaceClient({ tenantId }: Props) {
   const [fAsg, setFAsg] = useState("");
   const [fSev, setFSev] = useState("");
   const [fFw, setFFw] = useState("");
-  const [selTask, setSelTask] = useState<WorkflowTaskDetailDto | null>(null);
   const [selId, setSelId] = useState<string | null>(null);
+  const [selTask, setSelTask] = useKeyedState<WorkflowTaskDetailDto | null>(JSON.stringify([tenantId, selId]), null);
   const [targetStatus, setTargetStatus] = useState<WorkflowTaskStatus>("open");
+
+  const fetchDashboard = useCallback(async () => {
+    const [dash, tasks, events, notifs, deliv] = await Promise.all([
+      fetchWorkflowDashboard(tenantId),
+      fetchWorkflowTasks(tenantId, { status: fStatus || undefined, source_type: fSource || undefined, assignee: fAsg || undefined, severity: fSev || undefined, framework: fFw || undefined }),
+      fetchWorkflowEvents(tenantId), fetchWorkflowNotifications(tenantId), fetchNotificationDeliveries(tenantId),
+    ]);
+    return { dash, tasks, events, notifs, deliv };
+  }, [tenantId, fStatus, fSource, fAsg, fSev, fFw]);
+  const { data, error: dashboardError, reload: loadAll } = useAsyncResource(fetchDashboard, null);
+  const dash = data?.dash ?? null;
+  const tasks = data?.tasks ?? [];
+  const events = data?.events ?? [];
+  const notifs = data?.notifs ?? [];
+  const deliv = data?.deliv ?? [];
+  const visibleNotice = notice ?? (dashboardError ? { kind: "error" as const, text: dashboardError } : null);
 
   const recentRuns: WorkflowRunListItem[] = dash?.recent_runs ?? [];
   const lastRun = recentRuns[0];
@@ -102,57 +116,28 @@ export function GovernanceWorkflowsWorkspaceClient({ tenantId }: Props) {
       ? lastRunEventCount - previousRunEventCount
       : null;
 
-  const loadAll = useCallback(async () => {
-    try {
-      const dash1 = await fetchWorkflowDashboard(tenantId);
-      setDash(dash1);
-      const [t, ev, n, dlv] = await Promise.all([
-        fetchWorkflowTasks(tenantId, {
-          status: fStatus || undefined,
-          source_type: fSource || undefined,
-          assignee: fAsg || undefined,
-          severity: fSev || undefined,
-          framework: fFw || undefined,
-        }),
-        fetchWorkflowEvents(tenantId),
-        fetchWorkflowNotifications(tenantId),
-        fetchNotificationDeliveries(tenantId),
-      ]);
-      setTasks(t);
-      setEvents(ev);
-      setNotifs(n);
-      setDeliv(dlv);
-    } catch (e) {
-      setNotice({
-        kind: "error",
-        text: e instanceof Error ? e.message : "Laden fehlgeschlagen",
-      });
-    }
-  }, [tenantId, fStatus, fSource, fAsg, fSev, fFw]);
-
-  useEffect(() => {
-    void loadAll();
-  }, [loadAll]);
-
   useEffect(() => {
     if (!selId) {
-      setSelTask(null);
       return;
     }
+    let cancelled = false;
     void (async () => {
       try {
-        setNotice(null);
         const d = await fetchWorkflowTaskDetail(tenantId, selId);
+        if (cancelled) return;
+        setNotice(null);
         setSelTask(d);
         setTargetStatus(pickDefaultTargetStatus(d.status));
       } catch (e) {
+        if (cancelled) return;
         setNotice({
           kind: "error",
           text: e instanceof Error ? e.message : "Detail fehlgeschlagen",
         });
       }
     })();
-  }, [selId, tenantId]);
+    return () => { cancelled = true; };
+  }, [selId, setSelTask, tenantId]);
 
   async function onRun() {
     setBusy(true);
@@ -707,7 +692,7 @@ export function GovernanceWorkflowsWorkspaceClient({ tenantId }: Props) {
           { label: "Governance", href: "/tenant/governance/overview" },
           { label: "Workflows", href: "/tenant/governance/workflows" },
         ]}
-        toast={notice}
+        toast={visibleNotice}
         tabs={[
           { id: "main", label: "Übersicht", content: mainTab },
           { id: "events", label: "Ereignisse", content: eventsTab },

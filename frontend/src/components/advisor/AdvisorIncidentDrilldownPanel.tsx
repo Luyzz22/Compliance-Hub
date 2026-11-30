@@ -1,7 +1,9 @@
 "use client";
 
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
 import Link from "next/link";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 
 import {
   fetchAdvisorTenantIncidentDrilldown,
@@ -127,37 +129,13 @@ export function AdvisorIncidentDrilldownPanel({
   clientTenantId,
   variant = "snapshot",
 }: AdvisorIncidentDrilldownPanelProps) {
-  const [raw, setRaw] = useState<AdvisorIncidentDrilldownOut | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(true);
   const [supplier, setSupplier] = useState<SupplierFilterId>("all");
   const [focus, setFocus] = useState<CategoryFocusFilterId>("all");
   const [modalOpen, setModalOpen] = useState(false);
   const [csvBusy, setCsvBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!featureGovernanceMaturity() || !advisorId) {
-      setRaw(null);
-      setBusy(false);
-      return;
-    }
-    setBusy(true);
-    setErr(null);
-    try {
-      const dto = await fetchAdvisorTenantIncidentDrilldown(advisorId, clientTenantId, 90);
-      const mapped = mapTenantDrilldownDtoToAdvisorOut(dto, new Date().toISOString());
-      setRaw(mapped);
-    } catch (e) {
-      setRaw(null);
-      setErr(e instanceof Error ? e.message : "Drilldown nicht verfügbar");
-    } finally {
-      setBusy(false);
-    }
-  }, [advisorId, clientTenantId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const fetchResource = useCallback(() => featureGovernanceMaturity() && advisorId ? fetchAdvisorTenantIncidentDrilldown(advisorId, clientTenantId, 90).then((dto) => mapTenantDrilldownDtoToAdvisorOut(dto, new Date().toISOString())) : Promise.resolve(null), [advisorId, clientTenantId]);
+  const { data: raw, error: err, setError: setErr, loading: busy, reload: load } = useAsyncResource<AdvisorIncidentDrilldownOut | null>(fetchResource, null);
 
   const filtered = useMemo(() => {
     if (!raw?.items.length) {

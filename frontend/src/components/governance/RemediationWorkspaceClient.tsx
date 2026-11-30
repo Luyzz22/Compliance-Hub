@@ -1,5 +1,9 @@
 "use client";
 
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
+import { useKeyedState } from "@/hooks/useKeyedState";
+
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -83,11 +87,13 @@ function linkHint(entityType: string): string {
   }
 }
 
-export function RemediationWorkspaceClient({ tenantId }: Props) {
-  const [pack, setPack] = useState<RemediationListResponseDto | null>(null);
-  const [detail, setDetail] = useState<RemediationActionDetailDto | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+export function RemediationWorkspaceClient(props: Props) {
+  return <RemediationWorkspaceClientWorkspace key={props.tenantId} {...props} />;
+}
+
+function RemediationWorkspaceClientWorkspace({ tenantId }: Props) {
+  const [chosenId, setSelectedId] = useState<string | null>(null);
+
   const [busy, setBusy] = useState(false);
   const [genBusy, setGenBusy] = useState(false);
   const [comment, setComment] = useState("");
@@ -107,42 +113,18 @@ export function RemediationWorkspaceClient({ tenantId }: Props) {
     return () => window.clearTimeout(t);
   }, [searchInput]);
 
-  const reload = useCallback(async () => {
-    setError(null);
-    try {
-      const next = await fetchRemediationActions(tenantId, {
-        status: statusFilter || undefined,
-        priority: priorityFilter || undefined,
-        category: categoryFilter || undefined,
-        framework_tag: frameworkTag || undefined,
-        search: searchDebounced || undefined,
-        sort: sortKey,
-        limit: 300,
-      });
-      setPack(next);
-      setSelectedId((sid) =>
-        sid && !next.items.some((i) => i.id === sid) ? null : sid,
-      );
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Laden fehlgeschlagen");
-    }
-  }, [
-    tenantId,
-    statusFilter,
-    priorityFilter,
-    categoryFilter,
-    frameworkTag,
-    searchDebounced,
-    sortKey,
-  ]);
+  const fetchActions = useCallback(() => fetchRemediationActions(tenantId, {
+    status: statusFilter || undefined, priority: priorityFilter || undefined,
+    category: categoryFilter || undefined, framework_tag: frameworkTag || undefined,
+    search: searchDebounced || undefined, sort: sortKey, limit: 300,
+  }), [tenantId, statusFilter, priorityFilter, categoryFilter, frameworkTag, searchDebounced, sortKey]);
+  const { data: pack, error, setError, reload } = useAsyncResource<RemediationListResponseDto | null>(fetchActions, null);
 
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  const selectedId = pack?.items.some((row) => row.id === chosenId) ? chosenId : null;
+  const [detail, setDetail] = useKeyedState<RemediationActionDetailDto | null>(JSON.stringify([tenantId, selectedId]), null);
 
   useEffect(() => {
     if (!selectedId) {
-      setDetail(null);
       return;
     }
     let cancelled = false;
@@ -157,7 +139,7 @@ export function RemediationWorkspaceClient({ tenantId }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [tenantId, selectedId]);
+  }, [tenantId, selectedId, setDetail, setError]);
 
   async function onGenerate() {
     setGenBusy(true);

@@ -36,7 +36,11 @@ export interface Nis2WizardWorkspaceClientProps {
   initialAuditError?: string | null;
 }
 
-export function Nis2WizardWorkspaceClient({
+export function Nis2WizardWorkspaceClient(props: Nis2WizardWorkspaceClientProps) {
+  return <SessionWorkspace key={JSON.stringify([props.tenantId, props.sessionId])} {...props} />;
+}
+
+function SessionWorkspace({
   tenantId,
   sessionId,
   initialSession,
@@ -74,17 +78,23 @@ export function Nis2WizardWorkspaceClient({
     });
   }
 
-  useEffect(() => {
+  const [previousSession, setPreviousSession] = useState(initialSession);
+  if (previousSession !== initialSession) {
+    setPreviousSession(initialSession);
     setSession(initialSession);
-  }, [initialSession]);
+  }
 
-  useEffect(() => {
+  const [previousAnswers, setPreviousAnswers] = useState(initialAnswers);
+  if (previousAnswers !== initialAnswers) {
+    setPreviousAnswers(initialAnswers);
     setAnswers(initialAnswers);
-  }, [initialAnswers]);
+  }
 
-  useEffect(() => {
+  const [previousAuditStubs, setPreviousAuditStubs] = useState(initialAudit);
+  if (previousAuditStubs !== initialAudit) {
+    setPreviousAuditStubs(initialAudit);
     setAuditStubs(initialAudit);
-  }, [initialAudit]);
+  }
 
   const showToast = useCallback((kind: "success" | "error", text: string) => {
     setToast({ kind, text });

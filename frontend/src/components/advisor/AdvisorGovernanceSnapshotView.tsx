@@ -1,5 +1,7 @@
 "use client";
 
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import React, { useCallback, useEffect, useState } from "react";
@@ -100,32 +102,13 @@ export function AdvisorGovernanceSnapshotView({ clientTenantId }: { clientTenant
   const searchParams = useSearchParams();
   const highlightGovernanceMaturity = searchParams.get("highlight") === "governance-maturity";
   const [gmHighlightPulse, setGmHighlightPulse] = useState(false);
-  const [snap, setSnap] = useState<AdvisorClientGovernanceSnapshotDto | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(true);
   const [mdBusy, setMdBusy] = useState(false);
   const [mdOut, setMdOut] = useState<string | null>(null);
   const [mdErr, setMdErr] = useState<string | null>(null);
-  const [readiness, setReadiness] = useState<ReadinessScoreResponseDto | null>(null);
 
-  const load = useCallback(async () => {
-    if (!advisorId) return;
-    setBusy(true);
-    setErr(null);
-    try {
-      const s = await fetchAdvisorClientGovernanceSnapshot(advisorId, clientTenantId);
-      setSnap(s);
-    } catch (e) {
-      setSnap(null);
-      setErr(e instanceof Error ? e.message : "Snapshot konnte nicht geladen werden");
-    } finally {
-      setBusy(false);
-    }
-  }, [advisorId, clientTenantId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const fetchResource = useCallback(() => advisorId ? fetchAdvisorClientGovernanceSnapshot(advisorId, clientTenantId) : Promise.resolve(null), [advisorId, clientTenantId]);
+  const { data: snap, error: resourceError, loading: busy, reload: load } = useAsyncResource<AdvisorClientGovernanceSnapshotDto | null>(fetchResource, null);
+  const err = resourceError;
 
   useEffect(() => {
     if (
@@ -146,33 +129,11 @@ export function AdvisorGovernanceSnapshotView({ clientTenantId }: { clientTenant
     return () => window.clearTimeout(timer);
   }, [highlightGovernanceMaturity, snap?.governance_maturity_advisor_brief]);
 
-  const syncReadiness = useCallback(
-    async (loaded: AdvisorClientGovernanceSnapshotDto | null) => {
-      if (!featureReadinessScore() || !advisorId) {
-        setReadiness(null);
-        return;
-      }
-      if (!loaded) {
-        setReadiness(null);
-        return;
-      }
-      if (loaded.readiness) {
-        setReadiness(loaded.readiness);
-        return;
-      }
-      try {
-        const r = await fetchAdvisorTenantReadinessScore(advisorId, clientTenantId);
-        setReadiness(r);
-      } catch {
-        setReadiness(null);
-      }
-    },
-    [advisorId, clientTenantId],
-  );
-
-  useEffect(() => {
-    void syncReadiness(snap);
-  }, [snap, syncReadiness]);
+  const fetchReadiness = useCallback(async () => {
+    if (!featureReadinessScore() || !advisorId || !snap) return null;
+    return snap.readiness ?? fetchAdvisorTenantReadinessScore(advisorId, clientTenantId);
+  }, [advisorId, clientTenantId, snap]);
+  const { data: readiness } = useAsyncResource<ReadinessScoreResponseDto | null>(fetchReadiness, null);
 
   const readinessLevelParsed = readiness ? parseReadinessLevel(readiness.level) : null;
 

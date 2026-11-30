@@ -1,7 +1,9 @@
 "use client";
 
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import {
   deleteEvidenceFile,
@@ -80,37 +82,12 @@ export function EvidenceAttachmentsSection(props: {
 
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [items, setItems] = useState<EvidenceFile[]>([]);
-  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
   const [normFw, setNormFw] = useState("");
   const [normRef, setNormRef] = useState("");
 
-  const load = useCallback(async () => {
-    if (!filter) {
-      setItems([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setMessage(null);
-    try {
-      const list = await fetchEvidenceList(filter);
-      setItems(list);
-    } catch (e) {
-      setMessage(
-        e instanceof Error ? e.message : "Evidenzliste konnte nicht geladen werden."
-      );
-      setItems([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [filter]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const fetchResource = useCallback(() => filter ? fetchEvidenceList(filter) : Promise.resolve([]), [filter]);
+  const { data: items, error: message, setError: setMessage, loading: loading, reload: load } = useAsyncResource<EvidenceFile[]>(fetchResource, []);
 
   async function onUpload() {
     if (!featureEvidenceUploads()) {

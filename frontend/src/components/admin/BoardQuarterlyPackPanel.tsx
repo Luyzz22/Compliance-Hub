@@ -51,7 +51,7 @@ export function BoardQuarterlyPackPanel() {
     } catch {
       setMsg("Kopieren nicht möglich (Browser-Berechtigung).");
     }
-  }, [pack?.markdown_de]);
+  }, [pack]);
 
   const downloadMd = useCallback(() => {
     if (!pack?.markdown_de) return;

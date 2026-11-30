@@ -1,7 +1,10 @@
 "use client";
 
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+import { useKeyedState } from "@/hooks/useKeyedState";
+
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { GtmProductBridgeHint } from "@/lib/gtmProductBridgeTypes";
 import { GTM_READINESS_LABELS_DE } from "@/lib/gtmAccountReadiness";
@@ -123,17 +126,9 @@ export function AdminLeadInboxClient({ adminConfigured }: Props) {
   const searchParams = useSearchParams();
   const [secretInput, setSecretInput] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
-  const [authed, setAuthed] = useState<boolean | null>(null);
-  const [items, setItems] = useState<LeadInboxItem[]>([]);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [detailItem, setDetailItem] = useState<LeadInboxItem | null>(null);
-  const [contactHistory, setContactHistory] = useState<LeadContactHistoryEntry[]>([]);
-  const [syncJobs, setSyncJobs] = useState<LeadSyncJobApi[]>([]);
-  const [detailLoading, setDetailLoading] = useState(false);
+  const focus = searchParams.get("focus")?.trim() ?? "";
+  const [selectedId, setSelectedId] = useKeyedState<string | null>(focus, FOCUS_UUID_RE.test(focus) ? focus : null);
   const [syncRetryingId, setSyncRetryingId] = useState<string | null>(null);
-  const [productBridgeHint, setProductBridgeHint] = useState<GtmProductBridgeHint | null>(null);
   const [filters, setFilters] = useState({
     triage_status: "",
     segment: "",
@@ -145,40 +140,8 @@ export function AdminLeadInboxClient({ adminConfigured }: Props) {
     repeated_contacts: false,
     unresolved_repeated: false,
   });
-  const [draftOwner, setDraftOwner] = useState("");
-  const [draftNote, setDraftNote] = useState("");
-  const [draftDuplicateReview, setDraftDuplicateReview] =
-    useState<LeadInboxItem["duplicate_review"]>("none");
-  const [draftRelatedRaw, setDraftRelatedRaw] = useState("");
   const [saving, setSaving] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
-  const leadsFetchGen = useRef(0);
-
-  const selected = useMemo(
-    () => items.find((i) => i.lead_id === selectedId) ?? null,
-    [items, selectedId],
-  );
-
-  const displayLead = detailItem ?? selected;
-
-  const pipedriveEligibility = useMemo(
-    () => (displayLead ? describePipedriveDealEligibility(displayLead) : null),
-    [displayLead],
-  );
-
-  useEffect(() => {
-    if (!displayLead) {
-      setDraftOwner("");
-      setDraftNote("");
-      setDraftDuplicateReview("none");
-      setDraftRelatedRaw("");
-      return;
-    }
-    setDraftOwner(displayLead.owner);
-    setDraftNote(displayLead.internal_note);
-    setDraftDuplicateReview(displayLead.duplicate_review);
-    setDraftRelatedRaw(displayLead.manual_related_lead_ids.join(", "));
-  }, [displayLead]);
 
   const queryString = useMemo(() => {
     const p = new URLSearchParams();
@@ -195,68 +158,43 @@ export function AdminLeadInboxClient({ adminConfigured }: Props) {
     return `?${p.toString()}`;
   }, [filters]);
 
-  const fetchLeads = useCallback(async () => {
-    const gen = ++leadsFetchGen.current;
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const r = await fetch(`/api/admin/lead-inquiries${queryString}`, {
-        credentials: "include",
-      });
-      if (gen !== leadsFetchGen.current) {
-        return;
-      }
-      if (r.status === 401) {
-        setAuthed(false);
-        setItems([]);
-        return;
-      }
-      if (!r.ok) {
-        setAuthed(true);
-        setLoadError(`Laden fehlgeschlagen (${r.status})`);
-        return;
-      }
-      const data = (await r.json()) as { ok?: boolean; items?: LeadInboxItem[] };
-      if (gen !== leadsFetchGen.current) {
-        return;
-      }
-      setAuthed(true);
-      setItems(data.items ?? []);
-    } catch {
-      if (gen !== leadsFetchGen.current) {
-        return;
-      }
-      setAuthed(true);
-      setLoadError("Netzwerkfehler");
-    } finally {
-      if (gen === leadsFetchGen.current) {
-        setLoading(false);
-      }
-    }
-  }, [queryString]);
+  const loadLeads = useCallback(async () => {
+    if (!adminConfigured) return null;
+    const r = await fetch(`/api/admin/lead-inquiries${queryString}`, { credentials: "include" });
+    if (r.status === 401) return { authed: false, items: [] as LeadInboxItem[] };
+    if (!r.ok) throw new Error(`Laden fehlgeschlagen (${r.status})`);
+    const data = await r.json() as { items?: LeadInboxItem[] };
+    return { authed: true, items: data.items ?? [] };
+  }, [adminConfigured, queryString]);
+  const { data: leadList, setData: setLeadList, error: loadError, loading, reload: fetchLeads } = useAsyncResource(loadLeads, null);
+  const authed = leadList?.authed ?? (loadError ? true : null);
+  const items = leadList?.items ?? [];
+  const setAuthed = (authed: boolean) => setLeadList((current) => ({ items: current?.items ?? [], authed }));
+  const setItems = (update: LeadInboxItem[] | ((previous: LeadInboxItem[]) => LeadInboxItem[])) => setLeadList((current) => ({ authed: current?.authed ?? false, items: typeof update === "function" ? update(current?.items ?? []) : update }));
+
+  const [detailItem, setDetailItem] = useKeyedState<LeadInboxItem | null>(JSON.stringify([selectedId, authed]), null);
+  const [contactHistory, setContactHistory] = useKeyedState<LeadContactHistoryEntry[]>(JSON.stringify([selectedId, authed]), []);
+  const [syncJobs, setSyncJobs] = useKeyedState<LeadSyncJobApi[]>(JSON.stringify([selectedId, authed]), []);
+  const [productBridgeHint, setProductBridgeHint] = useKeyedState<GtmProductBridgeHint | null>(JSON.stringify([selectedId, authed]), null);
+  const [detailLoading, setDetailLoading] = useKeyedState(JSON.stringify([selectedId, authed]), Boolean(selectedId) && authed === true);
+
+  const selected = items.find((i) => i.lead_id === selectedId) ?? null;
+
+  const displayLead = detailItem ?? selected;
+
+  const pipedriveEligibility = useMemo(
+    () => (displayLead ? describePipedriveDealEligibility(displayLead) : null),
+    [displayLead],
+  );
+
+  const [draftOwner, setDraftOwner] = useKeyedState(displayLead, displayLead?.owner ?? "");
+  const [draftNote, setDraftNote] = useKeyedState(displayLead, displayLead?.internal_note ?? "");
+  const [draftDuplicateReview, setDraftDuplicateReview] = useKeyedState<LeadInboxItem["duplicate_review"]>(displayLead, displayLead?.duplicate_review ?? "none");
+  const [draftRelatedRaw, setDraftRelatedRaw] = useKeyedState(displayLead, displayLead?.manual_related_lead_ids.join(", ") ?? "");
 
   useEffect(() => {
-    if (!adminConfigured) return;
-    void fetchLeads();
-  }, [adminConfigured, fetchLeads]);
-
-  useEffect(() => {
-    const raw = searchParams.get("focus")?.trim() ?? "";
-    if (raw && FOCUS_UUID_RE.test(raw)) {
-      setSelectedId(raw);
-    }
-  }, [searchParams]);
-
-  useEffect(() => {
-    if (!selectedId || authed !== true) {
-      setDetailItem(null);
-      setContactHistory([]);
-      setSyncJobs([]);
-      setProductBridgeHint(null);
-      return;
-    }
+    if (!selectedId || authed !== true) return;
     let cancelled = false;
-    setDetailLoading(true);
     void fetch(`/api/admin/lead-inquiries/${selectedId}`, { credentials: "include" })
       .then(async (r) => {
         if (!r.ok) return null;
@@ -272,13 +210,16 @@ export function AdminLeadInboxClient({ adminConfigured }: Props) {
         if (data.contact_history) setContactHistory(data.contact_history);
         setSyncJobs(Array.isArray(data.sync_jobs) ? data.sync_jobs : []);
       })
+      .catch(() => {
+        if (!cancelled) setActionMsg("Lead-Details konnten nicht geladen werden.");
+      })
       .finally(() => {
         if (!cancelled) setDetailLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [selectedId, authed]);
+  }, [selectedId, authed, setDetailItem, setContactHistory, setSyncJobs, setDetailLoading]);
 
   async function login(e: React.FormEvent) {
     e.preventDefault();

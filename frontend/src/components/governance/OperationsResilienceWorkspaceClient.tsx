@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
+import { useCallback, useState } from "react";
 
 import { GovernanceWorkspaceLayout } from "@/components/governance/GovernanceWorkspaceLayout";
 import { HealthStatusPill } from "@/components/governance/HealthStatusPill";
@@ -10,9 +12,6 @@ import {
   fetchServiceHealthIncidents,
   fetchServiceHealthSnapshots,
   resolveServiceHealthIncident,
-  type OperationsKpis,
-  type ServiceHealthIncidentRow,
-  type ServiceHealthSnapshotRow,
 } from "@/lib/governanceOperationsResilience";
 import { CH_CARD, CH_SECTION_LABEL } from "@/lib/boardLayout";
 
@@ -27,33 +26,25 @@ interface Props {
   tenantId: string;
 }
 
-export function OperationsResilienceWorkspaceClient({ tenantId }: Props) {
-  const [kpis, setKpis] = useState<OperationsKpis | null>(null);
-  const [snapshots, setSnapshots] = useState<ServiceHealthSnapshotRow[]>([]);
+export function OperationsResilienceWorkspaceClient(props: Props) {
+  return <OperationsResilienceWorkspaceClientWorkspace key={props.tenantId} {...props} />;
+}
+
+function OperationsResilienceWorkspaceClientWorkspace({ tenantId }: Props) {
   /** open_only=true server-side — avoids missing opens when many resolved rows fill the limit. */
-  const [openIncidents, setOpenIncidents] = useState<ServiceHealthIncidentRow[]>([]);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [busyIncidentId, setBusyIncidentId] = useState<string | null>(null);
 
-  const reload = useCallback(async () => {
-    setLoadError(null);
-    try {
-      const [k, s, open] = await Promise.all([
-        fetchOperationsKpis(tenantId),
-        fetchServiceHealthSnapshots(tenantId),
-        fetchServiceHealthIncidents(tenantId, { open_only: true, limit: 100 }),
-      ]);
-      setKpis(k);
-      setSnapshots(s);
-      setOpenIncidents(open);
-    } catch (e) {
-      setLoadError(e instanceof Error ? e.message : "Laden fehlgeschlagen");
-    }
+  const fetchOperations = useCallback(async () => {
+    const [kpis, snapshots, openIncidents] = await Promise.all([
+      fetchOperationsKpis(tenantId), fetchServiceHealthSnapshots(tenantId),
+      fetchServiceHealthIncidents(tenantId, { open_only: true, limit: 100 }),
+    ]);
+    return { kpis, snapshots, openIncidents };
   }, [tenantId]);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  const { data, error: loadError, setError: setLoadError, reload } = useAsyncResource(fetchOperations, null);
+  const kpis = data?.kpis ?? null;
+  const snapshots = data?.snapshots ?? [];
+  const openIncidents = data?.openIncidents ?? [];
 
   async function onResolveIncident(incidentId: string) {
     setBusyIncidentId(incidentId);

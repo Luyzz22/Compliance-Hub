@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
+import React, { useCallback, useState } from "react";
 
 import {
   createTenantApiKey,
@@ -10,34 +12,17 @@ import {
 } from "@/lib/api";
 import { CH_BTN_PRIMARY, CH_BTN_SECONDARY, CH_SECTION_LABEL } from "@/lib/boardLayout";
 
-export function TenantApiKeysPanel({ tenantId }: { tenantId: string }) {
-  const [keys, setKeys] = useState<TenantApiKeyReadDto[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+export function TenantApiKeysPanel(props: { tenantId: string }) {
+  return <TenantApiKeysPanelWorkspace key={props.tenantId} {...props} />;
+}
+
+function TenantApiKeysPanelWorkspace({ tenantId }: { tenantId: string }) {
   const [newName, setNewName] = useState("ETL / Integration");
   const [lastCreatedPlain, setLastCreatedPlain] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const rows = await fetchTenantApiKeys(tenantId);
-      setKeys(rows);
-    } catch (e) {
-      setError(
-        e instanceof Error && e.message
-          ? e.message
-          : "API-Keys konnten nicht geladen werden.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [tenantId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const fetchResource = useCallback(() => fetchTenantApiKeys(tenantId), [tenantId]);
+  const { data: keys, error: error, setError: setError, loading: loading, reload: load } = useAsyncResource<TenantApiKeyReadDto[]>(fetchResource, []);
 
   async function onCreate() {
     setLastCreatedPlain(null);

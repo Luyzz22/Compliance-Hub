@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
+import React, { useCallback, useMemo, useState } from "react";
 
 import {
   fetchTenantAiSystemKpis,
@@ -39,44 +41,22 @@ function MiniSparkline({ values }: { values: number[] }) {
   );
 }
 
-export function AiSystemKpiPanel({ tenantId, systemId }: { tenantId: string; systemId: string }) {
-  const [series, setSeries] = useState<AiSystemKpiSeriesDto[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [err, setErr] = useState<string | null>(null);
-  const [defId, setDefId] = useState("");
+export function AiSystemKpiPanel(props: { tenantId: string; systemId: string }) {
+  return <AiSystemKpiPanelWorkspace key={JSON.stringify([props.tenantId, props.systemId])} {...props} />;
+}
+
+function AiSystemKpiPanelWorkspace({ tenantId, systemId }: { tenantId: string; systemId: string }) {
+  const [chosenDefinition, setDefId] = useState({ systemId, id: "" });
   const [periodStart, setPeriodStart] = useState("");
   const [periodEnd, setPeriodEnd] = useState("");
   const [valueStr, setValueStr] = useState("");
   const [comment, setComment] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setErr(null);
-    try {
-      const res = await fetchTenantAiSystemKpis(tenantId, systemId);
-      setSeries(res.series);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "Laden fehlgeschlagen");
-      setSeries([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [tenantId, systemId]);
+  const fetchResource = useCallback(() => fetchTenantAiSystemKpis(tenantId, systemId).then((res) => res.series), [tenantId, systemId]);
+  const { data: series, error: err, setError: setErr, loading: loading, reload: load } = useAsyncResource<AiSystemKpiSeriesDto[]>(fetchResource, []);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  useEffect(() => {
-    setDefId("");
-  }, [systemId]);
-
-  useEffect(() => {
-    if (series.length > 0 && !defId) {
-      setDefId(series[0].definition.id);
-    }
-  }, [series, defId]);
+  const defId = chosenDefinition.systemId === systemId && series.some((s) => s.definition.id === chosenDefinition.id) ? chosenDefinition.id : (series[0]?.definition.id ?? "");
 
   const sortedSeries = useMemo(
     () => [...series].sort((a, b) => a.definition.key.localeCompare(b.definition.key)),
@@ -129,7 +109,7 @@ export function AiSystemKpiPanel({ tenantId, systemId }: { tenantId: string; sys
               <select
                 className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm"
                 value={defId}
-                onChange={(e) => setDefId(e.target.value)}
+                onChange={(e) => setDefId({ systemId, id: e.target.value })}
               >
                 {sortedSeries.map((s) => (
                   <option key={s.definition.id} value={s.definition.id}>

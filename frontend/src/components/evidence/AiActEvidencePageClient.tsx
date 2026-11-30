@@ -1,5 +1,7 @@
 "use client";
 
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
 import Link from "next/link";
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
@@ -124,15 +126,8 @@ export function AiActEvidencePageClient({ tenantId }: Props) {
     confidence_level: undefined as string | undefined,
   }));
 
-  const [rows, setRows] = useState<AiEvidenceEventListItemDto[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [detail, setDetail] = useState<AiEvidenceEventDetailDto | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [detailError, setDetailError] = useState<string | null>(null);
 
   const [exportOpen, setExportOpen] = useState(false);
   const [exportFormat, setExportFormat] = useState<AiEvidenceExportFormat>("csv");
@@ -163,29 +158,10 @@ export function AiActEvidencePageClient({ tenantId }: Props) {
     [applied],
   );
 
-  const loadList = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetchAiActEvidenceEvents(tenantId, listQuery);
-      setRows(res.items);
-      setTotal(res.total);
-    } catch (e) {
-      setRows([]);
-      setTotal(0);
-      setError(
-        e instanceof Error
-          ? e.message
-          : "Ereignisse konnten nicht geladen werden. Prüfen Sie Berechtigung und Feature-Schalter.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [tenantId, listQuery]);
-
-  useEffect(() => {
-    void loadList();
-  }, [loadList]);
+  const fetchList = useCallback(() => fetchAiActEvidenceEvents(tenantId, listQuery), [tenantId, listQuery]);
+  const { data: list, error, loading } = useAsyncResource(fetchList, null);
+  const rows = list?.items ?? [];
+  const total = list?.total ?? 0;
 
   const applyFilters = () => {
     setPage(0);
@@ -200,38 +176,11 @@ export function AiActEvidencePageClient({ tenantId }: Props) {
   const openDetail = (row: AiEvidenceEventListItemDto, el: HTMLElement | null) => {
     lastRowTriggerRef.current = el;
     setSelectedId(row.event_id);
-    setDetail(null);
-    setDetailError(null);
   };
 
-  useEffect(() => {
-    if (!selectedId) {
-      return;
-    }
-    let cancelled = false;
-    setDetailLoading(true);
-    void (async () => {
-      try {
-        const d = await fetchAiActEvidenceEventDetail(tenantId, selectedId);
-        if (!cancelled) {
-          setDetail(d);
-        }
-      } catch (e) {
-        if (!cancelled) {
-          setDetailError(
-            e instanceof Error ? e.message : "Detail konnte nicht geladen werden.",
-          );
-        }
-      } finally {
-        if (!cancelled) {
-          setDetailLoading(false);
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedId, tenantId]);
+  const fetchDetail = useCallback(() => selectedId ? fetchAiActEvidenceEventDetail(tenantId, selectedId) : Promise.resolve(null), [tenantId, selectedId]);
+  const { data: detail, loading: detailLoading, error: detailError } = useAsyncResource<AiEvidenceEventDetailDto | null>(fetchDetail, null);
+
 
   useEffect(() => {
     if (selectedId) {

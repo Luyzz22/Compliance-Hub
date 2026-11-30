@@ -1,7 +1,9 @@
 "use client";
 
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
 import Link from "next/link";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 
 import { fetchTenantAiKpiSummary, type AiKpiSummaryResponseDto } from "@/lib/api";
 import { CH_BTN_SECONDARY, CH_CARD, CH_SECTION_LABEL } from "@/lib/boardLayout";
@@ -20,44 +22,9 @@ export function AiKpiPortfolioStrip({
   /** Board-Seite: etwas kompaktere Typo */
   boardLayout?: boolean;
 }) {
-  const [data, setData] = useState<AiKpiSummaryResponseDto | null>(null);
-  const [fw, setFw] = useState<string>("");
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(true);
-
-  const mountedRef = useRef(false);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const load = useCallback(async () => {
-    if (mountedRef.current) {
-      setBusy(true);
-      setErr(null);
-    }
-    try {
-      const d = await fetchTenantAiKpiSummary(tenantId, {
-        framework_key: fw || undefined,
-      });
-      if (!mountedRef.current) return;
-      setData(d);
-    } catch (e) {
-      if (!mountedRef.current) return;
-      setData(null);
-      setErr(e instanceof Error ? e.message : "Laden fehlgeschlagen");
-    } finally {
-      if (mountedRef.current) {
-        setBusy(false);
-      }
-    }
-  }, [tenantId, fw]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const [fw, setFw] = useState("");
+  const fetchResource = useCallback(() => fetchTenantAiKpiSummary(tenantId, { framework_key: fw || undefined }), [tenantId, fw]);
+  const { data, error: err, loading: busy, reload: load } = useAsyncResource<AiKpiSummaryResponseDto | null>(fetchResource, null);
 
   const top = useMemo(() => {
     if (!data?.per_kpi?.length) return [];

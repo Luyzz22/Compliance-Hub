@@ -1,5 +1,9 @@
 "use client";
 
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
+import { useKeyedState } from "@/hooks/useKeyedState";
+
 import { useCallback, useEffect, useState } from "react";
 
 import { GovernanceWorkspaceLayout } from "@/components/governance/GovernanceWorkspaceLayout";
@@ -12,12 +16,9 @@ import {
   fetchGovernanceControls,
   postControlEvidence,
   postMaterializeSuggestion,
-  type ControlsDashboardSummary,
   type FrameworkFilterTag,
   type GovernanceControlEvidenceRow,
-  type GovernanceControlRow,
   type GovernanceControlStatusHistoryRow,
-  type GovernanceControlSuggestion,
 } from "@/lib/governanceControlsApi";
 import { CH_BTN_PRIMARY, CH_BTN_SECONDARY, CH_CARD, CH_SECTION_LABEL } from "@/lib/boardLayout";
 
@@ -49,22 +50,21 @@ function statusPillClass(status: string): string {
   return "bg-slate-100 text-slate-800 ring-slate-200/80";
 }
 
-export function GovernanceControlsWorkspaceClient({ tenantId }: Props) {
-  const [summary, setSummary] = useState<ControlsDashboardSummary | null>(null);
-  const [rows, setRows] = useState<GovernanceControlRow[]>([]);
-  const [total, setTotal] = useState(0);
+export function GovernanceControlsWorkspaceClient(props: Props) {
+  return <GovernanceControlsWorkspaceClientWorkspace key={props.tenantId} {...props} />;
+}
+
+function GovernanceControlsWorkspaceClientWorkspace({ tenantId }: Props) {
   const [filter, setFilter] = useState<FrameworkFilterTag | "ALL">("ALL");
   const [searchInput, setSearchInput] = useState("");
   const [searchDebounced, setSearchDebounced] = useState("");
-  const [suggestions, setSuggestions] = useState<GovernanceControlSuggestion[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [evidence, setEvidence] = useState<GovernanceControlEvidenceRow[]>([]);
-  const [history, setHistory] = useState<GovernanceControlStatusHistoryRow[]>([]);
+  const [evidence, setEvidence] = useKeyedState<GovernanceControlEvidenceRow[]>(JSON.stringify([tenantId, selectedId]), []);
+  const [history, setHistory] = useKeyedState<GovernanceControlStatusHistoryRow[]>(JSON.stringify([tenantId, selectedId]), []);
   const [detailTab, setDetailTab] = useState<"evidence" | "history">("evidence");
   const [evidenceModalOpen, setEvidenceModalOpen] = useState(false);
   const [evTitle, setEvTitle] = useState("");
   const [evBody, setEvBody] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -86,52 +86,29 @@ export function GovernanceControlsWorkspaceClient({ tenantId }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [evidenceModalOpen]);
 
-  const loadList = useCallback(
-    async (append: boolean) => {
-      setError(null);
-      const offset = append ? rows.length : 0;
-      const page = await fetchGovernanceControls(tenantId, {
-        frameworkTag: filter === "ALL" ? undefined : filter,
-        search: searchDebounced.trim() || undefined,
-        offset,
-        limit: PAGE_SIZE,
-      });
-      setTotal(page.total);
-      setRows((prev) => (append ? [...prev, ...page.items] : page.items));
-    },
-    [tenantId, filter, searchDebounced, rows.length],
-  );
-
-  const reload = useCallback(async () => {
-    setError(null);
-    try {
-      const [s, sug] = await Promise.all([
-        fetchControlsDashboardSummary(tenantId),
-        fetchControlSuggestions(tenantId),
-      ]);
-      setSummary(s);
-      setSuggestions(sug);
-      const page = await fetchGovernanceControls(tenantId, {
-        frameworkTag: filter === "ALL" ? undefined : filter,
-        search: searchDebounced.trim() || undefined,
-        offset: 0,
-        limit: PAGE_SIZE,
-      });
-      setTotal(page.total);
-      setRows(page.items);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Laden fehlgeschlagen");
-    }
+  const fetchDashboard = useCallback(async () => {
+    const [summary, suggestions, page] = await Promise.all([
+      fetchControlsDashboardSummary(tenantId), fetchControlSuggestions(tenantId),
+      fetchGovernanceControls(tenantId, { frameworkTag: filter === "ALL" ? undefined : filter, search: searchDebounced.trim() || undefined, offset: 0, limit: PAGE_SIZE }),
+    ]);
+    return { summary, suggestions, page };
   }, [tenantId, filter, searchDebounced]);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  const { data: dashboardData, setData: setDashboardData, error, setError, reload } = useAsyncResource(fetchDashboard, null);
+  const summary = dashboardData?.summary ?? null;
+  const suggestions = dashboardData?.suggestions ?? [];
+  const rows = dashboardData?.page.items ?? [];
+  const total = dashboardData?.page.total ?? 0;
+  const loadList = useCallback(async (append: boolean) => {
+    setError(null);
+    const page = await fetchGovernanceControls(tenantId, {
+      frameworkTag: filter === "ALL" ? undefined : filter, search: searchDebounced.trim() || undefined,
+      offset: append ? rows.length : 0, limit: PAGE_SIZE,
+    });
+    setDashboardData((previous) => previous ? { ...previous, page: { ...page, items: append ? [...previous.page.items, ...page.items] : page.items } } : previous);
+  }, [tenantId, filter, searchDebounced, rows.length, setError, setDashboardData]);
 
   useEffect(() => {
     if (!selectedId) {
-      setEvidence([]);
-      setHistory([]);
       return;
     }
     let cancelled = false;
@@ -155,7 +132,7 @@ export function GovernanceControlsWorkspaceClient({ tenantId }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [tenantId, selectedId]);
+  }, [tenantId, selectedId, setEvidence, setHistory]);
 
   const selectedRow = rows.find((r) => r.id === selectedId) ?? null;
 
@@ -352,7 +329,7 @@ export function GovernanceControlsWorkspaceClient({ tenantId }: Props) {
         </button>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_minmax(280px,340px)]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(280px,340px)]">
         <article className={CH_CARD}>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>

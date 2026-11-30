@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
+import { useCallback } from "react";
 
 import { HorizontalMetricBar } from "@/components/visualization/StrictCspMetrics";
 import { fetchComplianceCompass, type ComplianceCompassSnapshot } from "@/lib/complianceCompassApi";
@@ -67,25 +69,9 @@ function FusionRing({ value, size = 200 }: { value: number; size?: number }) {
 type Props = { tenantId: string };
 
 export function ComplianceCompassClient({ tenantId }: Props) {
-  const [data, setData] = useState<ComplianceCompassSnapshot | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setErr(null);
-    try {
-      setData(await fetchComplianceCompass(tenantId));
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "Laden fehlgeschlagen");
-    } finally {
-      setLoading(false);
-    }
-  }, [tenantId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const fetchResource = useCallback(() => fetchComplianceCompass(tenantId), [tenantId]);
+  const { data: data, error: err, loading: loading, reload: load } = useAsyncResource<ComplianceCompassSnapshot | null>(fetchResource, null);
 
   const pMeta = data ? postureLabel(data.posture) : null;
 

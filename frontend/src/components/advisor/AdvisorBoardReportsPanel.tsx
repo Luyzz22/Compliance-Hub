@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import { useAsyncResource } from "@/hooks/useAsyncResource";
+
+import React, { useCallback, useState } from "react";
 import ReactMarkdown from "react-markdown";
 
 import {
@@ -23,30 +25,16 @@ const mdComponents = {
   ),
 };
 
-export function AdvisorBoardReportsPanel({ advisorId }: { advisorId: string }) {
-  const [rows, setRows] = useState<AdvisorBoardReportListRowDto[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [err, setErr] = useState<string | null>(null);
+export function AdvisorBoardReportsPanel(props: { advisorId: string }) {
+  return <AdvisorBoardReportsPanelWorkspace key={props.advisorId} {...props} />;
+}
+
+function AdvisorBoardReportsPanelWorkspace({ advisorId }: { advisorId: string }) {
   const [detail, setDetail] = useState<AiComplianceBoardReportDetailDto | null>(null);
   const [detailBusy, setDetailBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setErr(null);
-    try {
-      const data = await fetchAdvisorPortfolioBoardReports(advisorId);
-      setRows(data.reports);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "Laden fehlgeschlagen");
-      setRows([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [advisorId]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const fetchResource = useCallback(() => fetchAdvisorPortfolioBoardReports(advisorId).then((data) => data.reports), [advisorId]);
+  const { data: rows, error: err, loading: loading, reload: load } = useAsyncResource<AdvisorBoardReportListRowDto[]>(fetchResource, []);
 
   const openDetail = async (r: AdvisorBoardReportListRowDto) => {
     setDetailBusy(true);
