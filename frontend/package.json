@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1110.0",
-    "@azure/msal-node": "7.2.3",
+    "@azure/msal-node": "7.2.4",
     "jszip": "^3.10.2",
     "next": "16.4.6",
     "pg": "8.23.0",
